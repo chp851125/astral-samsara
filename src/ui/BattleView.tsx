@@ -25,7 +25,8 @@ import { ACTIVE_LABEL, ORB_LABEL } from '../core/skills';
 import { BoardCanvas } from './BoardCanvas';
 import { CardDialog, Dialog } from './CardDialog';
 import { CardArt } from './CardTile';
-import { ORB_COLOR } from './orbArt';
+import { artUrl } from './art';
+import { GLYPH, ORB_COLOR } from './orbArt';
 
 interface Props {
   team: Fighter[];
@@ -132,7 +133,7 @@ export function BattleView({ team, waves, carry, reward, onWin, onLose, next, on
   const ended = state.outcome !== 'ongoing' && !busy;
 
   return (
-    <div className="battle">
+    <div className={`battle${show.strikes.length > 0 ? ' shaken' : ''}`}>
       <p className="wave">
         {state.waves.length > 1 && `第 ${state.wave + 1} / ${state.waves.length} 波　`}第 {state.turn} 回合
       </p>
@@ -140,13 +141,13 @@ export function BattleView({ team, waves, carry, reward, onWin, onLose, next, on
         {state.enemies.map((e, i) => (
           <div key={`${state.wave}-${i}`} className={`enemy-box${e.boss ? ' boss' : ''}`}>
             <button
-              className={`enemy${i === aim ? ' aimed' : ''}${e.hp <= 0 ? ' dead' : ''}${show.strikes.some((s) => s.enemy === i) ? ' striking' : ''}`}
+              className={`enemy${i === aim ? ' aimed' : ''}${e.hp <= 0 ? ' dead' : ''}${show.strikes.some((s) => s.enemy === i) ? ' striking' : ''}${show.hits.some((h) => h.enemy === i && h.kind === 'hit') ? ' struck' : ''}`}
               onClick={() => (i === aim ? setFoe(i) : setTarget(i))}
               disabled={e.hp <= 0}
               aria-label={`${e.name}，${ORB_LABEL[e.attr]}屬性，${e.countdown} 回合後行動`}
             >
               <span className="cd">{e.countdown}</span>
-              <span className="orb-dot" style={{ background: ORB_COLOR[e.attr][1] }} />
+              <EnemyArt enemy={e} />
               <span className="enemy-name">{e.name}</span>
               <Bar value={e.hp} max={e.maxHp} color={ORB_COLOR[e.attr][1]} />
               <span className="guards">
@@ -283,6 +284,19 @@ export function BattleView({ team, waves, carry, reward, onWin, onLose, next, on
         </Dialog>
       )}
     </div>
+  );
+}
+
+function EnemyArt({ enemy }: { enemy: EnemySpec }) {
+  const src = artUrl('enemies', enemy.id);
+  const [light, base, dark] = ORB_COLOR[enemy.attr];
+  if (src) return <img className="enemy-art" src={src} alt="" draggable={false} />;
+  return (
+    <span className="enemy-art sigil" style={{ background: `radial-gradient(circle, ${base}, ${dark} 70%)`, borderColor: light }}>
+      <svg viewBox="0 0 24 24" fill={light} aria-hidden="true">
+        <path d={GLYPH[enemy.attr]} />
+      </svg>
+    </span>
   );
 }
 

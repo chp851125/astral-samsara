@@ -34,7 +34,7 @@ export function StageScreen({ save, onSave, onBack, onTeam }: Props) {
   if (stage) return <StageBattle save={save} onSave={onSave} stage={stage} onExit={() => setStage(null)} />;
   if (!battleTeam(save)) return <NeedTeam title="關卡" onBack={onBack} onTeam={onTeam} />;
   return (
-    <Page title="關卡" onBack={onBack}>
+    <Page title="關卡" scene={view.region} onBack={onBack}>
       <div className="tabs">
         {SERIES.map((r) => (
           <button key={r} className="chip" aria-pressed={r === view.region} onClick={() => setView({ ...view, region: r })}>
@@ -87,7 +87,7 @@ function StageBattle({ save, onSave, stage, onExit }: BattleProps) {
   const [team] = useState(() => battleTeam(save)!);
   const [reward, setReward] = useState(0);
   return (
-    <Page title={`${STAGES[stage.region][stage.index].name}（${DIFFICULTY_LABEL[stage.difficulty]}）`} onBack={onExit}>
+    <Page title={`${STAGES[stage.region][stage.index].name}（${DIFFICULTY_LABEL[stage.difficulty]}）`} scene={stage.region} onBack={onExit}>
       <BattleView
         key={round}
         team={team}

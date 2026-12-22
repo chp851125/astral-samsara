@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { CELLS, COLS, ROWS, colOf, rowOf, swap, type Board, type ResolveStep } from '../core/board';
-import { drawMark, orbSprite } from './orbArt';
+import { drawMark, ORB_COLOR, orbSprite } from './orbArt';
 
 const BAR = 0.16; // 時間條高度（以格為單位）
 const CLEAR_MS = 260;
@@ -71,6 +71,25 @@ export function BoardCanvas(props: Props) {
         g.globalAlpha = 1;
       };
 
+      /** 消除時的光環與星火 */
+      const burst = (i: number, x: number, y: number, p: number) => {
+        g.save();
+        g.globalCompositeOperation = 'lighter';
+        g.globalAlpha = 1 - p;
+        g.strokeStyle = g.fillStyle = ORB_COLOR[boardRef.current[i].type][0];
+        g.lineWidth = cell * 0.05 * (1 - p);
+        g.beginPath();
+        g.arc(x, y, cell * (0.3 + 0.45 * p), 0, Math.PI * 2);
+        g.stroke();
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + i;
+          g.beginPath();
+          g.arc(x + Math.cos(a) * cell * (0.2 + 0.7 * p), y + Math.sin(a) * cell * (0.2 + 0.7 * p), cell * 0.06 * (1 - p), 0, Math.PI * 2);
+          g.fill();
+        }
+        g.restore();
+      };
+
       g.save();
       g.beginPath();
       g.rect(0, top, canvas.width, cell * ROWS);
@@ -91,6 +110,7 @@ export function BoardCanvas(props: Props) {
         let y = top + rowOf(i) * cell;
         if (fading.includes(i)) {
           orb(i, x, y, 1 - fade, 1 + fade * 0.25);
+          burst(i, x + cell / 2, y + cell / 2, fade);
           continue;
         }
         if (phase.kind === 'fall') {

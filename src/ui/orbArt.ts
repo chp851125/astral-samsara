@@ -10,7 +10,7 @@ export const ORB_COLOR: Record<OrbType, [light: string, base: string, dark: stri
 };
 
 /** 24×24 圖示，讓各屬性不只靠顏色區分 */
-const GLYPH: Record<OrbType, string> = {
+export const GLYPH: Record<OrbType, string> = {
   fire: 'M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-2 1-4 2-5 0 2 1 3 2 3 1-3 0-6 2-10z',
   water: 'M12 2c4 6 7 9 7 13a7 7 0 0 1-14 0c0-4 3-7 7-13z',
   wind: 'M4 20C3 10 9 4 21 4c0 11-6 17-14 15l6-8-8 7z',

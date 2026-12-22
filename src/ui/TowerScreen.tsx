@@ -102,7 +102,7 @@ function TowerBattle({ save, onSave, tower, onExit }: BattleProps) {
     setAttempt(attempt + 1);
   };
   return (
-    <Page title={`${TOWER_LABEL[tower]}　第 ${run.floor} 層`} onBack={onExit}>
+    <Page title={`${TOWER_LABEL[tower]}　第 ${run.floor} 層`} scene={tower} onBack={onExit}>
       <BattleView
         key={attempt}
         team={toFighters(save, run.team)}
