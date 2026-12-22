@@ -3,11 +3,11 @@ import { MODE_LABEL, type SaveData } from '../core/save';
 import { CodexScreen } from './CodexScreen';
 import { GachaScreen } from './GachaScreen';
 import { NewGameScreen } from './NewGameScreen';
-import { Page } from './Page';
-import { PlayScreen } from './PlayScreen';
 import { SaveScreen } from './SaveScreen';
+import { StageScreen } from './StageScreen';
 import { writeSlot } from './storage';
 import { TeamScreen } from './TeamScreen';
+import { TowerScreen } from './TowerScreen';
 
 type Screen = 'home' | 'saves' | 'new' | 'play' | 'gacha' | 'codex' | 'team' | 'tower';
 type MenuItem = { id: Screen; label: string };
@@ -68,10 +68,11 @@ export function App() {
   }
   if (screen === 'codex') return <CodexScreen onBack={home} owned={save?.owned} />;
   if (save) {
-    if (screen === 'play') return <PlayScreen save={save} onSave={commit} onBack={home} onTeam={() => setScreen('team')} />;
+    const team = () => setScreen('team');
+    if (screen === 'play') return <StageScreen save={save} onSave={commit} onBack={home} onTeam={team} />;
+    if (screen === 'tower') return <TowerScreen save={save} onSave={commit} onBack={home} onTeam={team} />;
     if (screen === 'gacha') return <GachaScreen save={save} onSave={commit} onBack={home} />;
     if (screen === 'team') return <TeamScreen save={save} onSave={commit} onBack={home} />;
-    if (screen === 'tower') return <Page title="塔" onBack={home} />;
   }
   return (
     <main className="page home">

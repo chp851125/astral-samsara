@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ATTRS } from '../core/board';
+import { COUNTERS } from '../core/enemySkills';
 import { assignSlot, EMPTY_FILTER, filterCards } from '../core/cards';
 import { ACTIVE_TYPES, LEADER_TYPES, SERIES, describeActive, describeLeader } from '../core/skills';
 import { CARDS } from './cards';
@@ -28,6 +29,13 @@ describe('cards.json', () => {
         expect(text).not.toContain('undefined');
       }
     }
+  });
+});
+
+describe('反制', () => {
+  it('每種敵人技能的反制主動技都有角色持有', () => {
+    for (const list of Object.values(COUNTERS))
+      for (const type of list) expect(CARDS.some((c) => c.activeSkill.type === type)).toBe(true);
   });
 });
 

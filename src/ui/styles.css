@@ -33,8 +33,15 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .battle { user-select: none; -webkit-user-select: none; display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .bar { height: 8px; width: 100%; background: #0006; border-radius: 4px; overflow: hidden; }
 .bar i { display: block; height: 100%; transition: width 0.35s; }
-.enemies { display: flex; gap: 8px; flex: 1; min-height: 130px; align-items: flex-end; }
-.enemy { position: relative; flex: 1; min-width: 0; display: grid; justify-items: center; gap: 6px; padding: 14px 6px 8px; background: var(--panel); border: 1px solid transparent; border-radius: 10px; transition: opacity 0.4s, transform 0.15s; }
+.wave { text-align: center; font-size: 14px; color: #f4efdca8; }
+.enemies { display: flex; gap: 8px; flex: 1; min-height: 130px; align-items: flex-end; justify-content: center; }
+.enemy-box { position: relative; flex: 1; min-width: 0; max-width: 160px; }
+.enemy-box.boss { max-width: 240px; }
+.enemy-box.boss .orb-dot { width: 72px; height: 72px; }
+.enemy-info { position: absolute; top: 0; left: 0; width: 36px; height: 36px; padding: 0; background: none; border: 0; color: var(--gold); font: italic 700 17px Georgia, serif; }
+.guards { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; font-size: 11px; }
+.guards span { padding: 0 5px; background: #0b1030; border: 1px solid #8fb4ff88; border-radius: 6px; }
+.enemy { position: relative; width: 100%; display: grid; justify-items: center; gap: 6px; padding: 14px 6px 8px; background: var(--panel); border: 1px solid transparent; border-radius: 10px; transition: opacity 0.4s, transform 0.15s; }
 .enemy.aimed { border-color: var(--gold); }
 .enemy.dead { opacity: 0.2; }
 .enemy.striking { transform: translateY(12px) scale(1.05); }
@@ -111,3 +118,5 @@ input[type='range'] { accent-color: var(--gold); min-height: 36px; }
 .reveal.r4 .card-art { box-shadow: 0 0 8px 1px #b79cff; }
 @keyframes flip { from { transform: rotateY(90deg); } }
 .card-back { aspect-ratio: 3 / 4; border: 1px solid #d8b45a66; border-radius: 8px; background: radial-gradient(circle, #2a3575, var(--panel)); }
+.chip.bad { border-color: #ff8a76; color: #ffb3a5; }
+.casts { display: grid; justify-items: center; font-size: 15px; line-height: 1.35; color: #ffb3a5; animation: pop 0.2s ease-out; }

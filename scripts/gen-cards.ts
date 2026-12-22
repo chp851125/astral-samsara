@@ -73,6 +73,12 @@ function makeActive(type: ActiveSkill['type'], attr: Attr, r: Rarity): ActiveSki
       return { type, cd: byRarity(r, 9, 8, 8), pct: byRarity(r, 50, 75, 100), turns };
     case 'moveTime':
       return { type, cd: byRarity(r, 7, 7, 6), sec: byRarity(r, 2, 3, 4), turns };
+    case 'purify':
+      return { type, cd: byRarity(r, 6, 6, 5), heal: byRarity(r, 5, 15, 30) };
+    case 'shatter':
+      return { type, cd: byRarity(r, 9, 8, 7), mult: byRarity(r, 2, 4, 8) };
+    case 'unseal':
+      return { type, cd: byRarity(r, 8, 7, 7), charge: byRarity(r, 1, 1, 2) };
   }
 }
 
@@ -115,7 +121,7 @@ SERIES.forEach((series, s) =>
         atk: stat('atk'),
         rcv: stat('rcv'),
         leaderSkill: makeLeader(LEADER_TYPES[(i * 3 + s + a * 2) % LEADER_TYPES.length], attr, series, rarity),
-        activeSkill: makeActive(ACTIVE_TYPES[(i * 5 + s * 4 + a) % ACTIVE_TYPES.length], attr, rarity),
+        activeSkill: makeActive(ACTIVE_TYPES[(i * 7 + s * 4 + a) % ACTIVE_TYPES.length], attr, rarity),
       });
     }),
   ),
