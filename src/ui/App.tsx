@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Page } from './Page';
+import { PlayScreen } from './PlayScreen';
 
 type Screen = 'home' | 'play' | 'codex' | 'team' | 'tower';
 
@@ -13,6 +14,7 @@ const MENU: { id: Exclude<Screen, 'home'>; label: string }[] = [
 export function App() {
   const [screen, setScreen] = useState<Screen>('home');
 
+  if (screen === 'play') return <PlayScreen onBack={() => setScreen('home')} />;
   if (screen !== 'home') {
     return <Page title={MENU.find((m) => m.id === screen)!.label} onBack={() => setScreen('home')} />;
   }
