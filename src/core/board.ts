@@ -10,8 +10,11 @@ export type Attr = (typeof ATTRS)[number];
 export type OrbType = Attr | 'heart';
 export const ORB_TYPES: readonly OrbType[] = [...ATTRS, 'heart'];
 
+/** lock 無法移動；poison 殘留扣血；weather 消除扣血 */
+export type OrbMark = 'lock' | 'poison' | 'weather';
 export interface Orb {
   type: OrbType;
+  mark?: OrbMark;
 }
 /** 長度 30，索引 = 列 × 6 + 欄，第 0 列在最上方 */
 export type Board = Orb[];
@@ -20,6 +23,8 @@ export interface Group {
   type: OrbType;
   count: number;
   cells: number[];
+  /** 組內風化珠數量，沒有時省略 */
+  weather?: number;
 }
 export interface ResolveStep {
   groups: Group[];
@@ -81,7 +86,8 @@ export function findGroups(board: Board): Group[] {
         cells.push(n);
       }
     }
-    groups.push({ type, count: cells.length, cells });
+    const weather = cells.filter((c) => board[c].mark === 'weather').length;
+    groups.push({ type, count: cells.length, cells, ...(weather && { weather }) });
   }
   return groups;
 }

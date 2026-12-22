@@ -94,6 +94,20 @@ describe('匯出匯入', () => {
     await expect(decodeSave('')).rejects.toThrow('不是有效');
   });
 
+  it('第 1 版存檔可升級', () => {
+    const { cleared: _c, towers: _t, ...old } = save;
+    expect(parseSave({ ...old, version: 1 })).toEqual(save);
+  });
+
+  it('關卡與塔進度不合法會被拒絕', () => {
+    const run = { floor: 3, hp: 100, cooldowns: [0, 0, 0, 0, 0, 0], team: save.teams.teams[0] };
+    const withRun = (r: object) => ({ ...save, towers: { ...save.towers, gothic: { best: 2, run: { ...run, ...r } } } });
+    expect(parseSave(withRun({})).towers.gothic.run).toEqual(run);
+    expect(() => parseSave(withRun({ floor: 51 }))).toThrow('塔');
+    expect(() => parseSave(withRun({ hp: 0 }))).toThrow('塔');
+    expect(() => parseSave({ ...save, cleared: ['x'] })).toThrow('關卡');
+  });
+
   it('內容不合法會被拒絕', () => {
     expect(parseSave(JSON.parse(JSON.stringify(save)))).toEqual(save);
     expect(() => parseSave({ ...save, version: 99 })).toThrow('版本');

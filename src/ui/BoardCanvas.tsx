@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { CELLS, COLS, ROWS, colOf, rowOf, swap, type Board, type ResolveStep } from '../core/board';
-import { orbSprite } from './orbArt';
+import { drawMark, orbSprite } from './orbArt';
 
 const BAR = 0.16; // 時間條高度（以格為單位）
 const CLEAR_MS = 260;
@@ -8,6 +8,8 @@ const FALL_MS = 280;
 
 interface Props {
   board: Board;
+  /** 被黑幕蓋住的格子 */
+  veil?: number[];
   moveMs: number;
   disabled?: boolean;
   /** 轉珠結束，回傳要播放的消除過程 */
@@ -33,7 +35,7 @@ export function BoardCanvas(props: Props) {
   useEffect(() => {
     boardRef.current = props.board;
     wakeRef.current();
-  }, [props.board, props.disabled]);
+  }, [props.board, props.disabled, props.veil]);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -64,6 +66,8 @@ export function BoardCanvas(props: Props) {
         const s = cell * scale;
         g.globalAlpha = alpha;
         g.drawImage(orbSprite(boardRef.current[i].type, cell), x + (cell - s) / 2, y + (cell - s) / 2, s, s);
+        const { mark } = boardRef.current[i];
+        if (mark) drawMark(g, mark, x, y, cell);
         g.globalAlpha = 1;
       };
 
@@ -95,6 +99,17 @@ export function BoardCanvas(props: Props) {
           y -= (rowOf(i) - from) * cell * (1 - p * p);
         }
         orb(i, x, y, phase.kind === 'drag' && phase.at === i ? 0.25 : idleAlpha);
+      }
+      for (const i of latest.current.veil ?? []) {
+        const x = colOf(i) * cell;
+        const y = top + rowOf(i) * cell;
+        g.fillStyle = '#05060f';
+        g.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+        g.fillStyle = '#4a4f7a';
+        g.font = `${cell * 0.4}px sans-serif`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('?', x + cell / 2, y + cell / 2);
       }
       g.restore();
       if (phase.kind === 'drag') orb(phase.at, phase.x - cell / 2, phase.y - cell / 2, 0.95, 1.15);
@@ -163,6 +178,7 @@ export function BoardCanvas(props: Props) {
       e.preventDefault();
       canvas.setPointerCapture(e.pointerId);
       const { x, y } = locate(e);
+      if (boardRef.current[cellAt(x, y)].mark === 'lock') return;
       phase = { kind: 'drag', pointer: e.pointerId, at: cellAt(x, y), x, y, start: null };
       wake();
     };
@@ -176,7 +192,7 @@ export function BoardCanvas(props: Props) {
         const px = x0 + ((x - x0) * i) / n;
         const py = y0 + ((y - y0) * i) / n;
         const to = cellAt(px, py);
-        if (to === phase.at) continue;
+        if (to === phase.at || boardRef.current[to].mark === 'lock') continue;
         const dx = px - (colOf(to) + 0.5) * cell;
         const dy = py - (rowOf(to) + 0.5 + BAR) * cell;
         if (Math.hypot(dx, dy) > cell * 0.52) continue;

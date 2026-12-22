@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { advantage, createBattle, moveTime, orbMultiplier, playTurn, useSkill, type BattleState, type Fighter } from './battle';
-import { createBoard, MOVE_MS, type Attr, type Group, type OrbType } from './board';
+import {
+  advantage,
+  canUseSkill,
+  createBattle as createWaves,
+  moveTime,
+  orbMultiplier,
+  playTurn as playTurnOn,
+  startBattle,
+  useSkill,
+  type BattleState,
+  type EnemySpec,
+  type Fighter,
+} from './battle';
+import { ATTRS, createBoard, MOVE_MS, type Attr, type Board, type Group, type OrbType } from './board';
+import { COUNTERS, describeEffect, EFFECT_TYPES, type EnemyEffect, type EnemySkill } from './enemySkills';
 import { createRng } from './rng';
 import type { ActiveSkill, LeaderSkill } from './skills';
 
@@ -20,8 +33,20 @@ const fighter = (attr: Attr, over: Partial<Fighter> = {}): Fighter => ({
   activeSkill: { type: 'heal', cd: 0, pct: 50 },
   ...over,
 });
-const enemy = (attr: Attr, maxHp = 1000, interval = 2, def = 0) => ({ name: attr, attr, maxHp, atk: 50, def, interval });
+const enemy = (attr: Attr, maxHp = 1000, interval = 2, def = 0, skills: EnemySkill[] = []): EnemySpec => ({
+  id: attr,
+  name: attr,
+  attr,
+  maxHp,
+  atk: 50,
+  def,
+  interval,
+  skills,
+});
 const board = createBoard(createRng(1));
+const createBattle = (team: Fighter[], enemies: EnemySpec[]) => createWaves(team, [enemies]);
+const playTurn = (s: BattleState, groups: Group[], target: number, on: Board = board) =>
+  playTurnOn(s, on, groups, target, createRng(3));
 const cast = (skill: ActiveSkill, s?: Partial<BattleState>, foes = [enemy('fire')]) =>
   useSkill({ ...createBattle([fighter('fire', { activeSkill: skill })], foes), ...s }, board, 0, createRng(2));
 
@@ -51,7 +76,7 @@ describe('playTurn', () => {
   it('只有對應屬性的隊員攻擊', () => {
     const s = createBattle([fighter('fire'), fighter('water')], [enemy('wind')]);
     const r = playTurn(s, [group('fire')], 0);
-    expect(r.hits).toEqual([{ member: 0, enemy: 0, damage: 150, effect: 1.5 }]);
+    expect(r.hits).toEqual([{ member: 0, enemy: 0, damage: 150, effect: 1.5, kind: 'hit' }]);
     expect(r.state.enemies[0].hp).toBe(850);
   });
 
@@ -142,7 +167,7 @@ describe('主動技', () => {
     let s = cast({ type: 'boost', cd: 0, attr: 'fire', mult: 2, turns: 1 }).state;
     const r = playTurn(s, [group('fire')], 0);
     expect(r.hits[0].damage).toBe(200);
-    expect(r.state.effects).toEqual([]);
+    expect(r.state.buffs).toEqual([]);
     s = cast({ type: 'comboUp', cd: 0, add: 4, turns: 2 }).state;
     expect(playTurn(s, [group('fire')], 0).hits[0].damage).toBe(200);
   });
@@ -164,5 +189,141 @@ describe('主動技', () => {
     const s = cast({ type: 'reduce', cd: 0, pct: 50, turns: 1 }, {}, [enemy('fire', 1000, 1)]).state;
     expect(playTurn(s, [], 0).strikes[0].damage).toBe(25);
     expect(moveTime(cast({ type: 'moveTime', cd: 0, sec: 3, turns: 1 }).state)).toBe(MOVE_MS + 3000);
+  });
+});
+
+describe('敵人技能', () => {
+  const act = (effect: EnemyEffect): EnemySkill => ({ trigger: { on: 'action' }, effect });
+  const pre = (effect: EnemyEffect): EnemySkill => ({ trigger: { on: 'preempt' }, effect });
+  const foe = (...skills: EnemySkill[]) => enemy('fire', 1000, 9, 0, skills);
+  const team = (skill?: ActiveSkill) => [fighter('fire', skill && { activeSkill: skill })];
+  const begin = (foes: EnemySpec[], skill?: ActiveSkill) => startBattle(team(skill), [foes], createRng(5));
+  const marks = (b: Board, mark: string) => b.filter((o) => o.mark === mark).length;
+
+  it('先制、行動、低血量、死亡各自觸發，一次性技能只觸發一次', () => {
+    const resetCd: EnemyEffect = { type: 'resetCd' };
+    const a = begin([foe(pre(resetCd))]);
+    expect(a.casts).toHaveLength(1);
+    expect(playTurn(a.state, [], 0).casts).toHaveLength(0);
+
+    const b = begin([enemy('fire', 1000, 2, 0, [act(resetCd)])]);
+    const b1 = playTurn(b.state, [], 0);
+    expect([b1.casts.length, playTurn(b1.state, [], 0).casts.length]).toEqual([0, 1]);
+
+    const c = begin([foe({ trigger: { on: 'hpBelow', pct: 95 }, effect: resetCd })]);
+    const c1 = playTurn(c.state, [group('fire')], 0);
+    expect([c1.casts.length, playTurn(c1.state, [], 0).casts.length]).toEqual([1, 0]);
+
+    const d = begin([enemy('fire', 50, 9, 0, [{ trigger: { on: 'death' }, effect: resetCd }]), foe()]);
+    const d1 = playTurn(d.state, [group('fire')], 0);
+    expect([d1.casts.length, playTurn(d1.state, [], 1).casts.length]).toEqual([1, 0]);
+  });
+
+  it('鎖珠、毒珠、風化、換色、黑幕；淨化可清除', () => {
+    const { state, board: b } = begin(
+      [
+        foe(
+          pre({ type: 'lock', count: 3 }),
+          pre({ type: 'poisonOrb', count: 4 }),
+          pre({ type: 'weather', count: 2 }),
+          pre({ type: 'recolor', to: 'light', count: 30 }),
+          pre({ type: 'veil', count: 10, turns: 2 }),
+        ),
+      ],
+      { type: 'purify', cd: 0, heal: 0 },
+    );
+    expect([marks(b, 'lock'), marks(b, 'poison'), marks(b, 'weather')]).toEqual([3, 4, 2]);
+    expect(b.every((o) => o.type === 'light')).toBe(true);
+    expect(state.veil!.cells).toHaveLength(10);
+    const clean = useSkill(state, b, 0, createRng(1));
+    expect(clean.board.some((o) => o.mark)).toBe(false);
+    expect(clean.state.veil).toBeNull();
+    expect(playTurn(playTurn(state, [], 0, clean.board).state, [], 0, clean.board).state.veil).toBeNull();
+  });
+
+  it('殘留毒珠與消除風化珠扣血', () => {
+    const s = createBattle([fighter('fire', { hp: 1000 })], [foe()]);
+    const poisoned = board.map((o, i) => (i < 5 ? { ...o, mark: 'poison' as const } : o));
+    expect(playTurn(s, [], 0, poisoned).selfDamage).toBe(100);
+    expect(playTurn(s, [{ ...group('fire'), weather: 2 }], 0).state.hp).toBe(940);
+  });
+
+  it('屬性盾與連擊盾未達條件時擋下，直接傷害可穿透', () => {
+    const shield = begin([foe(pre({ type: 'attrShield', attr: 'water', turns: 3 }))]).state;
+    expect(playTurn(shield, [group('fire')], 0).hits[0]).toMatchObject({ kind: 'block', damage: 0 });
+    expect(playTurn(shield, [group('fire'), group('water')], 0).hits[0].kind).toBe('hit');
+    const combo = begin([foe(pre({ type: 'comboShield', combo: 2, turns: 3 }))], { type: 'burst', cd: 0, attr: 'fire', mult: 1 }).state;
+    expect(playTurn(combo, [group('fire')], 0).hits[0].kind).toBe('block');
+    expect(playTurn(combo, [group('fire'), group('dark')], 0).hits[0].kind).toBe('hit');
+    expect(useSkill(combo, board, 0, createRng(1)).hits[0].kind).toBe('hit');
+  });
+
+  it('吸收轉為回復，根性保留 1 點一次，高防禦減傷', () => {
+    const drain = begin([foe(pre({ type: 'absorbAttr', attr: 'fire', turns: 3 }))]).state;
+    drain.enemies[0].hp = 500;
+    expect(playTurn(drain, [group('fire')], 0).state.enemies[0].hp).toBe(600);
+    const cap = begin([foe(pre({ type: 'absorbDamage', limit: 120, turns: 3 }))]).state;
+    expect(playTurn(cap, [group('fire')], 0).hits[0].kind).toBe('hit');
+    expect(playTurn(cap, [group('fire', 5)], 0).hits[0].kind).toBe('absorb');
+
+    const tough = begin([enemy('fire', 50, 9, 0, [pre({ type: 'endure', turns: 99 })])]).state;
+    const once = playTurn(tough, [group('fire')], 0).state;
+    expect([once.enemies[0].hp, once.outcome]).toEqual([1, 'ongoing']);
+    expect(playTurn(once, [group('fire')], 0).state.outcome).toBe('win');
+
+    const hard = begin([foe(pre({ type: 'highDef', def: 60, turns: 3 }))]).state;
+    expect(playTurn(hard, [group('fire')], 0).hits[0].damage).toBe(40);
+  });
+
+  it('破盾移除防禦狀態', () => {
+    const { state } = begin(
+      [foe(pre({ type: 'attrShield', attr: 'water', turns: 9 }), pre({ type: 'endure', turns: 99 }), pre({ type: 'absorbAttr', attr: 'fire', turns: 9 }))],
+      { type: 'shatter', cd: 0, mult: 2 },
+    );
+    const r = useSkill(state, board, 0, createRng(1));
+    expect(r.state.enemies[0].guards).toEqual([]);
+    expect(r.state.enemies[0].hp).toBe(800);
+  });
+
+  it('封技、封隊長、縮短時間、重置 CD；解封可在封技中使用', () => {
+    const foes = [
+      foe(pre({ type: 'sealActive', turns: 2 }), pre({ type: 'sealLeader', turns: 2 }), pre({ type: 'shortTime', sec: 1.5, turns: 2 })),
+    ];
+    const lead = { leaderSkill: { type: 'attrAtk', attr: 'fire', mult: 2 } as LeaderSkill };
+    const squad = [fighter('fire', lead), fighter('water', { activeSkill: { type: 'unseal', cd: 0, charge: 2 } }), fighter('water', { activeSkill: { type: 'heal', cd: 5, pct: 1 } })];
+    const { state } = startBattle(squad, [foes], createRng(1));
+    expect([canUseSkill(state, 0), canUseSkill(state, 1), moveTime(state)]).toEqual([false, true, 3500]);
+    expect(playTurn(state, [group('fire')], 0).hits[0].damage).toBe(100);
+    const free = useSkill(state, board, 1, createRng(1)).state;
+    expect([canUseSkill(free, 0), free.cooldowns[2]]).toEqual([true, 3]);
+    expect(playTurn(free, [group('fire')], 0).hits[0].damage).toBe(200);
+    const later = playTurn(playTurn(state, [], 0).state, [], 0).state;
+    expect(later.binds).toEqual([]);
+
+    const reset = begin([enemy('fire', 1000, 1, 0, [act({ type: 'resetCd' })])], { type: 'heal', cd: 4, pct: 1 }).state;
+    expect(playTurn(reset, [], 0).state.cooldowns).toEqual([4]);
+  });
+
+  it('重擊取代普通攻擊，多個行動技能輪流使用', () => {
+    const { state } = begin([enemy('fire', 1000, 1, 0, [act({ type: 'heavy', mult: 1.2 }), act({ type: 'lock', count: 1 })])]);
+    const one = playTurn(state, [], 0);
+    expect(one.strikes).toEqual([{ enemy: 0, damage: 60 }]);
+    const two = playTurn({ ...one.state, hp: 100 }, [], 0);
+    expect([two.strikes[0].damage, two.casts[0].effect.type, marks(two.board, 'lock')]).toEqual([50, 'lock', 1]);
+  });
+
+  it('清空一波後進入下一波並觸發先制，血量與 CD 延續', () => {
+    const squad = [fighter('fire', { activeSkill: { type: 'heal', cd: 5, pct: 1 } })];
+    const s = createWaves(squad, [[enemy('fire', 50)], [enemy('dark', 50, 2, 0, [pre({ type: 'lock', count: 2 })])]], { hp: 70, cooldowns: [3] });
+    const r = playTurn(s, [group('fire')], 0);
+    expect(r.state).toMatchObject({ wave: 1, hp: 70, cooldowns: [2], outcome: 'ongoing' });
+    expect(r.mid.enemies[0].hp).toBe(0);
+    expect([r.state.enemies[0].name, r.state.enemies[0].countdown, marks(r.board, 'lock')]).toEqual(['dark', 2, 2]);
+    expect(playTurn(r.state, [group('fire')], 0).state.outcome).toBe('win');
+  });
+
+  it('每種敵人技能都有反制與說明', () => {
+    for (const t of EFFECT_TYPES) expect(COUNTERS[t].length).toBeGreaterThan(0);
+    expect(ATTRS.map((attr) => describeEffect({ type: 'attrShield', attr, turns: 3 }))).not.toContain(undefined);
   });
 });

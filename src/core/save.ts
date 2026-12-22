@@ -1,9 +1,12 @@
 import { CARD_BY_ID, CARDS } from '../data/cards';
+import { TOWER_FLOORS } from '../data/enemies';
 import { ALLY_SLOT, emptyTeams, TEAM_COUNT, TEAM_SIZE, type Card, type Team, type TeamBook } from './cards';
 import { DRAW_COST, drawCards, MAX_LEVEL, withLevel, type DrawResult, type Owned } from './gacha';
 import type { Rng } from './rng';
+import { SERIES, type Series } from './skills';
+import { isStageId } from './stages';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 export const SLOT_COUNT = 3;
 export const MIN_PICK = 5;
 export const DRAW_RANGE = [10, 300] as const;
@@ -18,6 +21,20 @@ export const MODE_LABEL: Record<Mode, string> = {
   story: '闖關養成',
 };
 
+export interface TowerRun {
+  /** 接下來要挑戰的樓層 */
+  floor: number;
+  hp: number;
+  cooldowns: number[];
+  /** 挑戰途中固定隊伍 */
+  team: string[];
+}
+export interface TowerState {
+  best: number;
+  run: TowerRun | null;
+}
+export type Towers = Record<Series, TowerState>;
+
 export interface SaveData {
   version: number;
   mode: Mode;
@@ -25,6 +42,9 @@ export interface SaveData {
   /** 星魂 */
   souls: number;
   teams: TeamBook;
+  /** 已通過的關卡 id */
+  cleared: string[];
+  towers: Towers;
   updatedAt: number;
 }
 
@@ -42,10 +62,16 @@ export function autoTeam(owned: Owned): Team {
   return [...team, ally?.id ?? null];
 }
 
+const emptyTowers = (): Towers => ({
+  astral: { best: 0, run: null },
+  gothic: { best: 0, run: null },
+  xianxia: { best: 0, run: null },
+});
+
 function build(mode: Mode, owned: Owned): SaveData {
   const teams = emptyTeams();
   teams.teams[0] = autoTeam(owned);
-  return { version: SAVE_VERSION, mode, owned, souls: 0, teams, updatedAt: 0 };
+  return { version: SAVE_VERSION, mode, owned, souls: 0, teams, cleared: [], towers: emptyTowers(), updatedAt: 0 };
 }
 
 const maxed = (ids: string[]): Owned => Object.fromEntries(ids.map((id) => [id, MAX_LEVEL]));
@@ -78,20 +104,38 @@ export function drawWithSouls(save: SaveData, count: number, rng: Rng): { save: 
   return { save: { ...save, owned, souls: save.souls - count * DRAW_COST + refund }, results };
 }
 
-/** 戰友視為滿級 */
-export function battleTeam(save: SaveData): Card[] | null {
+/** 目前隊伍的 6 個 id；未滿時為 null */
+export function currentTeam(save: SaveData): string[] | null {
   const team = save.teams.teams[save.teams.current];
-  if (team.some((id) => id === null)) return null;
-  return team.map((id, i) => withLevel(CARD_BY_ID.get(id!)!, i === ALLY_SLOT ? MAX_LEVEL : save.owned[id!]));
+  return team.every((id) => id !== null) ? team : null;
+}
+
+/** 戰友視為滿級 */
+export const toFighters = (save: SaveData, team: string[]): Card[] =>
+  team.map((id, i) => withLevel(CARD_BY_ID.get(id)!, i === ALLY_SLOT ? MAX_LEVEL : save.owned[id]));
+
+export function battleTeam(save: SaveData): Card[] | null {
+  const team = currentTeam(save);
+  return team && toFighters(save, team);
 }
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isCount = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0;
 
+const isTeamIds = (x: unknown, owned: Owned): x is string[] =>
+  Array.isArray(x) &&
+  x.length === TEAM_SIZE &&
+  x.every((id, i) => typeof id === 'string' && CARD_BY_ID.has(id) && (i === ALLY_SLOT || id in owned));
+
+/** 第 1 版沒有關卡與塔進度，補上預設值 */
+const migrate = (x: Record<string, unknown>) =>
+  x.version === 1 ? { ...x, version: 2, cleared: [], towers: emptyTowers() } : x;
+
 /** 驗證外部資料，格式不符時丟出錯誤 */
-export function parseSave(x: unknown): SaveData {
+export function parseSave(input: unknown): SaveData {
   const bad = (why: string) => new Error(`存檔內容不正確（${why}）`);
-  if (!isObject(x)) throw bad('格式');
+  if (!isObject(input)) throw bad('格式');
+  const x: Record<string, unknown> = migrate(input);
   if (x.version !== SAVE_VERSION) throw new Error('存檔版本不支援');
   if (!MODES.includes(x.mode as Mode)) throw bad('模式');
   if (!isCount(x.souls) || !isCount(x.updatedAt)) throw bad('數值');
@@ -117,12 +161,30 @@ export function parseSave(x: unknown): SaveData {
       return id;
     });
   });
+
+  const { cleared } = x;
+  if (!Array.isArray(cleared) || !cleared.every((id) => typeof id === 'string' && isStageId(id))) throw bad('關卡');
+  const towers = emptyTowers();
+  for (const id of SERIES) {
+    const t = isObject(x.towers) ? x.towers[id] : undefined;
+    const top = TOWER_FLOORS[id];
+    if (!isObject(t) || !isCount(t.best) || t.best > top) throw bad('塔');
+    towers[id].best = t.best;
+    if (t.run === null) continue;
+    const { run } = t;
+    if (!isObject(run) || !isCount(run.floor) || run.floor < 1 || run.floor > top) throw bad('塔');
+    if (!isCount(run.hp) || run.hp < 1 || !isTeamIds(run.team, owned)) throw bad('塔');
+    if (!Array.isArray(run.cooldowns) || run.cooldowns.length !== TEAM_SIZE || !run.cooldowns.every(isCount)) throw bad('塔');
+    towers[id].run = { floor: run.floor, hp: run.hp, cooldowns: run.cooldowns, team: run.team };
+  }
   return {
     version: SAVE_VERSION,
     mode: x.mode as Mode,
     owned,
     souls: x.souls,
     teams: { teams, current: book.current },
+    cleared: [...new Set<string>(cleared)],
+    towers,
     updatedAt: x.updatedAt,
   };
 }

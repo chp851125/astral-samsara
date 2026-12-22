@@ -18,6 +18,9 @@ interface ActiveParams {
   reduce: { pct: number; turns: number };
   breakDef: { pct: number; turns: number };
   moveTime: { sec: number; turns: number };
+  purify: { heal: number };
+  shatter: { mult: number };
+  unseal: { charge: number };
 }
 export type ActiveType = keyof ActiveParams;
 export type ActiveSkill = { [K in ActiveType]: { type: K; cd: number } & ActiveParams[K] }[ActiveType];
@@ -35,6 +38,9 @@ export const ACTIVE_LABEL: Record<ActiveType, string> = {
   reduce: '減傷',
   breakDef: '破防',
   moveTime: '延長轉珠',
+  purify: '淨化盤面',
+  shatter: '破盾',
+  unseal: '解封',
 };
 export const ACTIVE_TYPES = Object.keys(ACTIVE_LABEL) as ActiveType[];
 
@@ -89,6 +95,12 @@ export function describeActive(s: ActiveSkill): string {
       return `${s.turns} 回合內，全體敵人防禦力減少 ${s.pct}%`;
     case 'moveTime':
       return `${s.turns} 回合內，轉珠時間增加 ${s.sec} 秒`;
+    case 'purify':
+      return `解除鎖珠、毒珠、風化與黑幕，並回復 ${s.heal}% 生命`;
+    case 'shatter':
+      return `解除全體敵人的屬性盾、連擊盾、吸收與根性，並造成自身攻擊力 ${s.mult} 倍的傷害`;
+    case 'unseal':
+      return `解除主動技與隊長技封印，其他隊員 CD 減少 ${s.charge}（被封印時仍可使用）`;
   }
 }
 
