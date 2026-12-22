@@ -1,13 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
-import { createBattle, pickTarget, playTurn, type Enemy, type Fighter, type TurnResult } from '../core/battle';
-import { MOVE_MS, createBoard, resolveBoard } from '../core/board';
+import {
+  canUseSkill,
+  createBattle,
+  moveTime,
+  pickTarget,
+  playTurn,
+  useSkill as castSkill,
+  type EnemySpec,
+  type Fighter,
+  type Hit,
+  type TurnResult,
+} from '../core/battle';
+import { createBoard, resolveBoard } from '../core/board';
 import { createRng } from '../core/rng';
+import { ACTIVE_LABEL, ORB_LABEL } from '../core/skills';
 import { BoardCanvas } from './BoardCanvas';
+import { CardDialog } from './CardDialog';
+import { CardArt } from './CardTile';
 import { ORB_COLOR } from './orbArt';
 
 interface Props {
   team: Fighter[];
-  enemies: Omit<Enemy, 'hp' | 'countdown'>[];
+  enemies: EnemySpec[];
   onRestart: () => void;
   onExit: () => void;
 }
@@ -29,6 +43,8 @@ export function BattleView({ team, enemies, onRestart, onExit }: Props) {
   const [busy, setBusy] = useState(false);
   const [combo, setCombo] = useState(0);
   const [target, setTarget] = useState(0);
+  const [open, setOpen] = useState<number | null>(null);
+  const [skillHits, setSkillHits] = useState<Hit[]>([]);
   const [show, setShow] = useState<{ result: TurnResult; phase: 'ally' | 'enemy' } | null>(null);
   const pending = useRef<{ result: TurnResult; board: typeof board } | null>(null);
   const alive = useRef(true);
@@ -56,8 +72,22 @@ export function BattleView({ team, enemies, onRestart, onExit }: Props) {
     setBusy(false);
   };
 
+  const cast = async (member: number) => {
+    const r = castSkill(state, board, member, rng.current);
+    setOpen(null);
+    setState(r.state);
+    setBoard(r.board);
+    if (r.hits.length === 0) return;
+    setBusy(true);
+    setSkillHits(r.hits);
+    await wait(800);
+    if (!alive.current) return;
+    setSkillHits([]);
+    setBusy(false);
+  };
+
   const aim = pickTarget(state.enemies, target);
-  const hits = show?.phase === 'ally' ? show.result.hits : [];
+  const hits = show?.phase === 'ally' ? show.result.hits : skillHits;
   const strikes = show?.phase === 'enemy' ? show.result.strikes : [];
   const ended = state.outcome !== 'ongoing' && !busy;
 
@@ -78,7 +108,7 @@ export function BattleView({ team, enemies, onRestart, onExit }: Props) {
             <span className="hits">
               {hits.map((h, k) =>
                 h.enemy === i ? (
-                  <b key={k} style={{ color: ORB_COLOR[team[h.member].attr][0], animationDelay: `${k * 70}ms` }}>
+                  <b key={k} style={{ color: h.member < 0 ? '#c9f27a' : ORB_COLOR[team[h.member].attr][0], animationDelay: `${k * 70}ms` }}>
                     {h.damage}
                   </b>
                 ) : null,
@@ -94,13 +124,15 @@ export function BattleView({ team, enemies, onRestart, onExit }: Props) {
 
       <div className="party">
         {team.map((f, i) => (
-          <div
+          <button
             key={i}
-            className={`member${hits.some((h) => h.member === i) ? ' acting' : ''}`}
-            style={{ borderColor: ORB_COLOR[f.attr][1] }}
+            className={`member${hits.some((h) => h.member === i) ? ' acting' : ''}${canUseSkill(state, i) ? ' ready' : ''}`}
+            onClick={() => setOpen(i)}
+            disabled={busy}
           >
-            {f.name}
-          </div>
+            <CardArt card={f} />
+            {state.cooldowns[i] > 0 && <span className="member-cd">{state.cooldowns[i]}</span>}
+          </button>
         ))}
       </div>
       <div className="team-hp">
@@ -112,9 +144,17 @@ export function BattleView({ team, enemies, onRestart, onExit }: Props) {
         </span>
       </div>
 
+      <div className="effects">
+        {state.effects.map((e, i) => (
+          <span key={i} className="chip">
+            {e.skill.type === 'boost' ? `${ORB_LABEL[e.skill.attr]}增傷` : ACTIVE_LABEL[e.skill.type]} {e.left}
+          </span>
+        ))}
+      </div>
+
       <BoardCanvas
         board={board}
-        moveMs={MOVE_MS}
+        moveMs={moveTime(state)}
         disabled={busy || state.outcome !== 'ongoing'}
         onRelease={(b) => {
           const steps = resolveBoard(b, rng.current);
@@ -127,6 +167,14 @@ export function BattleView({ team, enemies, onRestart, onExit }: Props) {
         onCombo={setCombo}
         onSettled={settle}
       />
+
+      {open !== null && (
+        <CardDialog card={team[open]} onClose={() => setOpen(null)}>
+          <button className="btn" disabled={!canUseSkill(state, open)} onClick={() => cast(open)}>
+            {state.cooldowns[open] > 0 ? `還需 ${state.cooldowns[open]} 回合` : '發動主動技'}
+          </button>
+        </CardDialog>
+      )}
 
       {ended && (
         <div className="overlay" role="dialog" aria-modal="true">

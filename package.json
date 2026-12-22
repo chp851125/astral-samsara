@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "gen:cards": "tsx scripts/gen-cards.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

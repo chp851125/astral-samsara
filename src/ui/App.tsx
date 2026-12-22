@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { CodexScreen } from './CodexScreen';
 import { Page } from './Page';
 import { PlayScreen } from './PlayScreen';
+import { TeamScreen } from './TeamScreen';
 
 type Screen = 'home' | 'play' | 'codex' | 'team' | 'tower';
 
@@ -14,9 +16,12 @@ const MENU: { id: Exclude<Screen, 'home'>; label: string }[] = [
 export function App() {
   const [screen, setScreen] = useState<Screen>('home');
 
-  if (screen === 'play') return <PlayScreen onBack={() => setScreen('home')} />;
+  const home = () => setScreen('home');
+  if (screen === 'play') return <PlayScreen onBack={home} onTeam={() => setScreen('team')} />;
+  if (screen === 'codex') return <CodexScreen onBack={home} />;
+  if (screen === 'team') return <TeamScreen onBack={home} />;
   if (screen !== 'home') {
-    return <Page title={MENU.find((m) => m.id === screen)!.label} onBack={() => setScreen('home')} />;
+    return <Page title={MENU.find((m) => m.id === screen)!.label} onBack={home} />;
   }
   return (
     <main className="page home">
