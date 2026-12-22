@@ -1,0 +1,116 @@
+import { useState } from 'react';
+import {
+  ALLY_SLOT,
+  assignSlot,
+  EMPTY_FILTER,
+  emptyTeams,
+  filterCards,
+  type Card,
+  type Team,
+} from '../core/cards';
+import { describeLeader } from '../core/skills';
+import { CARD_BY_ID, CARDS } from '../data/cards';
+import { CardDialog } from './CardDialog';
+import { CardTile } from './CardTile';
+import { FilterBar } from './FilterBar';
+import { Page } from './Page';
+import { usePersisted } from './usePersisted';
+
+export function TeamScreen({ onBack }: { onBack: () => void }) {
+  const [book, setBook] = usePersisted('teams', emptyTeams());
+  const [slot, setSlot] = useState<number | null>(null);
+  const team = book.teams[book.current];
+  const setTeam = (next: Team) =>
+    setBook({ ...book, teams: book.teams.map((t, i) => (i === book.current ? next : t)) });
+
+  if (slot !== null) {
+    return (
+      <CardPicker
+        key={slot}
+        ally={slot === ALLY_SLOT}
+        team={team}
+        onBack={() => setSlot(null)}
+        onPick={(id) => {
+          setTeam(assignSlot(team, slot, id));
+          setSlot(null);
+        }}
+      />
+    );
+  }
+
+  const cards = team.map((id) => (id ? CARD_BY_ID.get(id)! : null));
+  const sum = (key: 'hp' | 'atk' | 'rcv') => cards.reduce((n, c) => n + (c?.[key] ?? 0), 0);
+  return (
+    <Page title="隊伍" onBack={onBack}>
+      <div className="tabs">
+        {book.teams.map((_, i) => (
+          <button key={i} className="chip" aria-pressed={i === book.current} onClick={() => setBook({ ...book, current: i })}>
+            隊伍 {i + 1}
+          </button>
+        ))}
+      </div>
+      <div className="team-slots">
+        {cards.map((c, i) => (
+          <div key={i}>
+            <span className="slot-label">{i === 0 ? '隊長' : i === ALLY_SLOT ? '戰友' : `隊員 ${i}`}</span>
+            {c ? (
+              <CardTile card={c} onClick={() => setSlot(i)} />
+            ) : (
+              <button className="card-tile empty" onClick={() => setSlot(i)} aria-label={`選擇第 ${i + 1} 格角色`}>
+                ＋
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <p className="muted">
+        生命 {sum('hp')}　攻擊 {sum('atk')}　回復 {sum('rcv')}
+      </p>
+      {[cards[0], cards[ALLY_SLOT]].map(
+        (c, i) =>
+          c && (
+            <div className="skill" key={i}>
+              <h4>隊長技（{i === 0 ? '隊長' : '戰友'}）</h4>
+              <p>{describeLeader(c.leaderSkill)}</p>
+            </div>
+          ),
+      )}
+      <p className="muted">第 1 格與第 6 格的隊長技同時生效；第 6 格可從全圖鑑任選。</p>
+    </Page>
+  );
+}
+
+interface PickerProps {
+  ally: boolean;
+  team: Team;
+  onBack: () => void;
+  onPick: (id: string | null) => void;
+}
+
+function CardPicker({ ally, team, onBack, onPick }: PickerProps) {
+  const [filter, setFilter] = usePersisted(ally ? 'filter:ally' : 'filter:member', EMPTY_FILTER);
+  const [open, setOpen] = useState<Card | null>(null);
+  const used = ally ? [] : team.slice(0, ALLY_SLOT);
+  const list = filterCards(CARDS, filter);
+  return (
+    <Page title={ally ? '選擇戰友' : '選擇隊員'} onBack={onBack}>
+      <FilterBar value={filter} onChange={setFilter} />
+      <button className="btn ghost" onClick={() => onPick(null)}>
+        清空此格
+      </button>
+      <div className="card-grid">
+        {list.map((c) => (
+          <CardTile key={c.id} card={c} dim={used.includes(c.id)} onClick={() => setOpen(c)} />
+        ))}
+      </div>
+      {list.length === 0 && <p className="muted">沒有符合條件的角色</p>}
+      {open && (
+        <CardDialog card={open} onClose={() => setOpen(null)}>
+          <button className="btn" onClick={() => onPick(open.id)}>
+            {used.includes(open.id) ? '交換到此格' : '選擇'}
+          </button>
+        </CardDialog>
+      )}
+    </Page>
+  );
+}

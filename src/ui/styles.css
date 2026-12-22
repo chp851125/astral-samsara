@@ -33,7 +33,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .battle { user-select: none; -webkit-user-select: none; display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .bar { height: 8px; width: 100%; background: #0006; border-radius: 4px; overflow: hidden; }
 .bar i { display: block; height: 100%; transition: width 0.35s; }
-.enemies { display: flex; gap: 8px; flex: 1; min-height: 150px; align-items: flex-end; }
+.enemies { display: flex; gap: 8px; flex: 1; min-height: 130px; align-items: flex-end; }
 .enemy { position: relative; flex: 1; min-width: 0; display: grid; justify-items: center; gap: 6px; padding: 14px 6px 8px; background: var(--panel); border: 1px solid transparent; border-radius: 10px; transition: opacity 0.4s, transform 0.15s; }
 .enemy.aimed { border-color: var(--gold); }
 .enemy.dead { opacity: 0.2; }
@@ -46,8 +46,12 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
 .battle .combo { min-height: 36px; font-size: 24px; }
 .party { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
-.member { aspect-ratio: 1; display: grid; place-items: center; text-align: center; font-size: 12px; background: var(--panel); border: 2px solid; border-radius: 8px; transition: transform 0.15s; }
+.member { position: relative; padding: 0; background: none; border: 0; border-radius: 8px; transition: transform 0.15s; }
 .member.acting { transform: translateY(-6px); }
+.member.ready { box-shadow: 0 0 0 2px var(--gold); }
+.member-cd { position: absolute; right: 2px; bottom: 2px; min-width: 18px; padding: 0 3px; font-size: 12px; background: #000a; border-radius: 6px; }
+.effects { display: flex; gap: 4px; min-height: 22px; overflow: hidden; }
+.effects .chip { min-height: 0; padding: 1px 8px; font-size: 12px; white-space: nowrap; }
 .team-hp { display: grid; gap: 2px; text-align: right; font-size: 13px; }
 .heal { color: #8ff0a4; }
 .hurt { color: #ff8a76; }
@@ -55,3 +59,27 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .dialog { width: 100%; max-width: 340px; max-height: 85dvh; overflow-y: auto; display: grid; gap: 12px; padding: 20px; background: var(--panel); border: 1px solid var(--gold); border-radius: 14px; text-align: center; }
 .dialog h2 { color: var(--gold); }
 .btn.ghost { background: none; border-color: #f4efdc55; }
+
+.muted { color: #f4efdca8; font-size: 14px; }
+.card-tile { padding: 0; background: none; border: 0; width: 100%; }
+.card-tile.dim { opacity: 0.4; }
+.card-tile.empty { aspect-ratio: 3 / 4; border: 2px dashed #f4efdc55; border-radius: 8px; font-size: 28px; color: var(--gold); }
+.card-art { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 4; padding: 4px; border: 2px solid; border-radius: 8px; overflow: hidden; container-type: inline-size; }
+.card-name { font-size: clamp(10px, 17cqw, 18px); line-height: 1.25; text-align: center; text-wrap: balance; }
+.card-attr { position: absolute; top: 0; left: 0; padding: 0 4px; font-size: clamp(10px, 16cqw, 14px); border-radius: 0 0 6px 0; }
+.card-stars { position: absolute; bottom: 1px; left: 0; right: 0; text-align: center; font-size: clamp(8px, 12cqw, 12px); color: var(--gold); }
+.member .card-art { aspect-ratio: 1; }
+.member .card-stars { display: none; }
+.card-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.card-head { display: grid; grid-template-columns: 110px 1fr; gap: 12px; text-align: left; }
+.card-head h3 { color: var(--gold); }
+.skill { padding: 10px; text-align: left; background: #0b103080; border-radius: 8px; font-size: 15px; }
+.skill h4 { margin: 0 0 4px; color: var(--gold); display: flex; justify-content: space-between; }
+.filter { display: grid; gap: 6px; }
+.chips, .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { min-height: 34px; padding: 4px 10px; font-size: 14px; background: var(--panel); border: 1px solid #f4efdc33; border-radius: 999px; }
+.chip[aria-pressed='true'] { background: var(--gold); border-color: var(--gold); color: var(--bg); }
+.selects { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+select { min-height: 38px; padding: 4px 8px; background: var(--panel); border: 1px solid #f4efdc33; border-radius: 8px; width: 100%; }
+.team-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.slot-label { display: block; margin-bottom: 4px; font-size: 13px; text-align: center; color: var(--gold); }
