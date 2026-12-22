@@ -22,6 +22,9 @@ import { ORB_COLOR } from './orbArt';
 interface Props {
   team: Fighter[];
   enemies: EnemySpec[];
+  /** 顯示在勝利畫面的星魂數，0 不顯示 */
+  reward: number;
+  onWin: () => void;
   onRestart: () => void;
   onExit: () => void;
 }
@@ -36,7 +39,7 @@ export function Bar({ value, max, color }: { value: number; max: number; color: 
   );
 }
 
-export function BattleView({ team, enemies, onRestart, onExit }: Props) {
+export function BattleView({ team, enemies, reward, onWin, onRestart, onExit }: Props) {
   const rng = useRef(createRng(Date.now()));
   const [state, setState] = useState(() => createBattle(team, enemies));
   const [board, setBoard] = useState(() => createBoard(rng.current));
@@ -70,6 +73,7 @@ export function BattleView({ team, enemies, onRestart, onExit }: Props) {
     if (!alive.current) return;
     setShow(null);
     setBusy(false);
+    if (result.state.outcome === 'win') onWin();
   };
 
   const cast = async (member: number) => {
@@ -84,6 +88,7 @@ export function BattleView({ team, enemies, onRestart, onExit }: Props) {
     if (!alive.current) return;
     setSkillHits([]);
     setBusy(false);
+    if (r.state.outcome === 'win') onWin();
   };
 
   const aim = pickTarget(state.enemies, target);
@@ -181,6 +186,7 @@ export function BattleView({ team, enemies, onRestart, onExit }: Props) {
           <div className="dialog">
             <h2>{state.outcome === 'win' ? '勝利' : '戰敗'}</h2>
             <p>共 {state.turn - 1} 回合</p>
+            {state.outcome === 'win' && reward > 0 && <p className="souls">✦ 星魂 +{reward}</p>}
             <button className="btn" onClick={onRestart}>
               重新開始
             </button>

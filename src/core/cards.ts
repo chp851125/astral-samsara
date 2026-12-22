@@ -62,5 +62,3 @@ export function assignSlot(team: Team, slot: number, id: string | null): Team {
   next[slot] = id;
   return next;
 }
-
-export const isTeamReady = (team: Team) => team.every((id) => id !== null);
