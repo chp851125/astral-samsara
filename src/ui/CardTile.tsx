@@ -17,10 +17,20 @@ export function CardArt({ card }: { card: Card }) {
   );
 }
 
-export function CardTile({ card, onClick, dim }: { card: Card; onClick: () => void; dim?: boolean }) {
+interface TileProps {
+  card: Card;
+  onClick: () => void;
+  dim?: boolean;
+  level?: number;
+  /** 有給值時為可勾選的卡片 */
+  picked?: boolean;
+}
+
+export function CardTile({ card, onClick, dim, level, picked }: TileProps) {
   return (
-    <button className={`card-tile${dim ? ' dim' : ''}`} onClick={onClick}>
+    <button className={`card-tile${dim ? ' dim' : ''}${picked ? ' picked' : ''}`} aria-pressed={picked} onClick={onClick}>
       <CardArt card={card} />
+      {level !== undefined && <span className="tag">Lv.{level}</span>}
     </button>
   );
 }

@@ -83,3 +83,31 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 select { min-height: 38px; padding: 4px 8px; background: var(--panel); border: 1px solid #f4efdc33; border-radius: 8px; width: 100%; }
 .team-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .slot-label { display: block; margin-bottom: 4px; font-size: 13px; text-align: center; color: var(--gold); }
+
+.menu.two { grid-template-columns: 1fr 1fr; max-width: 340px; }
+.menu.two .btn { min-height: 64px; }
+.status { margin-top: -28px; color: #f4efdcc0; }
+.slot { display: grid; gap: 8px; padding: 14px; background: var(--panel); border-radius: 12px; }
+.slot h3 { color: var(--gold); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.row .btn { flex: 1; white-space: nowrap; }
+.slot .btn { background: var(--bg); }
+.code { width: 100%; padding: 8px; font: 12px/1.4 monospace; word-break: break-all; background: var(--bg); border: 1px solid #f4efdc33; border-radius: 8px; resize: none; }
+.field { min-height: 44px; padding: 8px 12px; background: var(--panel); border: 1px solid #f4efdc33; border-radius: 8px; }
+input[type='range'] { accent-color: var(--gold); min-height: 36px; }
+.mode { display: grid; gap: 4px; padding: 16px; text-align: left; }
+.mode strong { font-size: 18px; color: var(--gold); }
+.card-tile { position: relative; }
+.card-tile.picked { outline: 3px solid var(--gold); border-radius: 8px; }
+.tag { position: absolute; top: 2px; right: 2px; padding: 0 4px; font-size: 11px; background: #000b; border-radius: 5px; }
+.tag.new { background: var(--gold); color: var(--bg); }
+.sticky-foot { position: sticky; bottom: 0; display: grid; padding: 10px 0; margin-top: auto; background: linear-gradient(transparent, var(--bg) 30%); }
+.sticky-foot .btn:disabled { opacity: 1; color: #f4efdc80; border-color: #f4efdc55; }
+.gacha { display: grid; gap: 14px; margin: auto 0; text-align: center; }
+.souls { font-size: 22px; color: var(--gold); }
+.reveal-title { text-align: center; color: var(--gold); }
+.reveal { position: relative; animation: flip 0.3s ease-out; }
+.reveal.r5 .card-art { box-shadow: 0 0 14px 3px var(--gold); }
+.reveal.r4 .card-art { box-shadow: 0 0 8px 1px #b79cff; }
+@keyframes flip { from { transform: rotateY(90deg); } }
+.card-back { aspect-ratio: 3 / 4; border: 1px solid #d8b45a66; border-radius: 8px; background: radial-gradient(circle, #2a3575, var(--panel)); }
