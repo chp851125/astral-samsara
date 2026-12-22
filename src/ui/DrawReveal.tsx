@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { DrawResult } from '../core/gacha';
 import { CARD_BY_ID } from '../data/cards';
 import { CardArt } from './CardTile';
+import { Backdrop } from './Page';
 
 const TAG: Record<DrawResult['kind'], string> = { new: 'NEW', up: '升級', max: '星魂 +1' };
 
@@ -26,6 +27,7 @@ export function DrawReveal({ results, onClose, closeLabel = '確定', plain }: P
   const count = (r: number) => results.filter((x) => CARD_BY_ID.get(x.id)!.rarity === r).length;
   return (
     <main className="page">
+      <Backdrop scene="home" />
       <h2 className="reveal-title">{done ? '召喚結果' : '召喚中…'}</h2>
       {done && (
         <p className="muted">

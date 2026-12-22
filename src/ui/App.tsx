@@ -3,6 +3,7 @@ import { MODE_LABEL, type SaveData } from '../core/save';
 import { CodexScreen } from './CodexScreen';
 import { GachaScreen } from './GachaScreen';
 import { NewGameScreen } from './NewGameScreen';
+import { Backdrop } from './Page';
 import { SaveScreen } from './SaveScreen';
 import { StageScreen } from './StageScreen';
 import { writeSlot } from './storage';
@@ -76,7 +77,17 @@ export function App() {
   }
   return (
     <main className="page home">
-      <h1>星界輪迴</h1>
+      <Backdrop scene="home" />
+      <div className="crest">
+        <svg viewBox="0 0 200 200" fill="none" stroke="currentColor" aria-hidden="true">
+          <circle cx="100" cy="100" r="96" />
+          <circle cx="100" cy="100" r="88" strokeDasharray="2 9" strokeWidth="4" />
+          <circle cx="100" cy="100" r="70" />
+          <path d="M100 12 L188 100 L100 188 L12 100 Z M38 38 H162 V162 H38 Z" />
+          <circle cx="100" cy="100" r="44" strokeDasharray="1 6" strokeWidth="3" />
+        </svg>
+        <h1>星界輪迴</h1>
+      </div>
       {save && (
         <p className="status">
           存檔 {slot + 1}　{MODE_LABEL[save.mode]}　✦ {save.souls}
