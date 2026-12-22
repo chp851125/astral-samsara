@@ -1,0 +1,25 @@
+:root {
+  --bg: #0b1030;
+  --panel: #171f4a;
+  --gold: #d8b45a;
+  --text: #f4efdc;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; overflow-x: hidden; background: var(--bg); color: var(--text); }
+body { font-family: system-ui, 'Noto Sans TC', 'Microsoft JhengHei', sans-serif; -webkit-tap-highlight-color: transparent; }
+h1, h2, h3, p { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+.page { width: 100%; max-width: 420px; min-height: 100dvh; margin: 0 auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.page-head { display: flex; align-items: center; gap: 8px; }
+.page-head h2 { font-size: 20px; color: var(--gold); }
+.btn-back { width: 40px; height: 40px; font-size: 26px; line-height: 1; background: none; border: 0; color: var(--gold); }
+.home { justify-content: center; align-items: center; gap: 40px; }
+.home h1 { font-size: 44px; letter-spacing: 0.15em; margin-right: -0.15em; color: var(--gold); }
+.menu { display: grid; gap: 12px; width: 100%; max-width: 280px; }
+.btn { min-height: 44px; padding: 10px 16px; background: var(--panel); border: 1px solid var(--gold); border-radius: 10px; }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: 0.45; cursor: default; }
