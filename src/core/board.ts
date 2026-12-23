@@ -15,6 +15,8 @@ export type OrbMark = 'lock' | 'poison' | 'weather';
 export interface Orb {
   type: OrbType;
   mark?: OrbMark;
+  /** 強化珠 */
+  plus?: boolean;
 }
 /** 長度 30，索引 = 列 × 6 + 欄，第 0 列在最上方 */
 export type Board = Orb[];
@@ -25,7 +27,19 @@ export interface Group {
   cells: number[];
   /** 組內風化珠數量，沒有時省略 */
   weather?: number;
+  /** 組內強化珠數量，沒有時省略 */
+  plus?: number;
 }
+/** 相連消除達此顆數：該屬性攻擊全體，並留下 1 顆強化珠 */
+export const BIG_GROUP = 5;
+/** 影響補珠的規則 */
+export interface DropRule {
+  /** 額外掉落機率（百分比） */
+  up: { type: OrbType; pct: number }[];
+  /** 掉落時必為強化珠的屬性 */
+  plus: OrbType[];
+}
+const NO_RULE: DropRule = { up: [], plus: [] };
 export interface ResolveStep {
   groups: Group[];
   /** 掉落補珠後的盤面 */
@@ -87,12 +101,24 @@ export function findGroups(board: Board): Group[] {
       }
     }
     const weather = cells.filter((c) => board[c].mark === 'weather').length;
-    groups.push({ type, count: cells.length, cells, ...(weather && { weather }) });
+    const plus = cells.filter((c) => board[c].plus).length;
+    groups.push({ type, count: cells.length, cells, ...(weather && { weather }), ...(plus && { plus }) });
   }
   return groups;
 }
 
-export function collapse(board: Board, removed: Iterable<number>, rng: Rng): Pick<ResolveStep, 'board' | 'fallFrom'> {
+function dropOrb(rng: Rng, rule: DropRule): Orb {
+  const forced = rule.up.find((u) => rng() * 100 < u.pct);
+  const type = forced?.type ?? pick(rng, ORB_TYPES);
+  return rule.plus.includes(type) ? { type, plus: true } : { type };
+}
+
+export function collapse(
+  board: Board,
+  removed: Iterable<number>,
+  rng: Rng,
+  rule = NO_RULE,
+): Pick<ResolveStep, 'board' | 'fallFrom'> {
   const gone = new Set(removed);
   const next = new Array<Orb>(CELLS);
   const fallFrom = new Array<number>(CELLS);
@@ -107,7 +133,7 @@ export function collapse(board: Board, removed: Iterable<number>, rng: Rng): Pic
     }
     const missing = to + 1;
     for (let r = to; r >= 0; r--) {
-      next[r * COLS + c] = { type: pick(rng, ORB_TYPES) };
+      next[r * COLS + c] = dropOrb(rng, rule);
       fallFrom[r * COLS + c] = r - missing;
     }
   }
@@ -115,13 +141,20 @@ export function collapse(board: Board, removed: Iterable<number>, rng: Rng): Pic
 }
 
 /** 消除 → 掉落補珠 → 連鎖，直到盤面沒有組合 */
-export function resolveBoard(board: Board, rng: Rng): ResolveStep[] {
+export function resolveBoard(board: Board, rng: Rng, rule = NO_RULE): ResolveStep[] {
   const steps: ResolveStep[] = [];
   let current = board;
   for (;;) {
     const groups = findGroups(current);
     if (groups.length === 0) return steps;
-    const fall = collapse(current, groups.flatMap((g) => g.cells), rng);
+    const left = current.slice();
+    const removed = groups.flatMap((g) => {
+      if (g.count < BIG_GROUP) return g.cells;
+      const keep = Math.max(...g.cells);
+      left[keep] = { type: g.type, plus: true };
+      return g.cells.filter((c) => c !== keep);
+    });
+    const fall = collapse(left, removed, rng, rule);
     steps.push({ groups, ...fall });
     current = fall.board;
   }

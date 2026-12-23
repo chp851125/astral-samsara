@@ -1,4 +1,4 @@
-import { ATTRS, CELLS, createBoard, MOVE_MS, type Attr, type Board, type Group, type OrbMark } from './board';
+import { ATTRS, BIG_GROUP, CELLS, createBoard, MOVE_MS, type Attr, type Board, type DropRule, type Group, type OrbMark } from './board';
 import type { Card } from './cards';
 import {
   POISON_PCT,
@@ -36,7 +36,7 @@ export interface Enemy extends EnemySpec {
 }
 export type Outcome = 'ongoing' | 'win' | 'lose';
 
-type Lasting = Extract<ActiveSkill, { type: 'boost' | 'comboUp' | 'poison' | 'reduce' | 'breakDef' | 'moveTime' }>;
+type Lasting = Extract<ActiveSkill, { type: 'boost' | 'rally' | 'heartAs' | 'comboUp' | 'poison' | 'drain' | 'reduce' | 'breakDef' | 'moveTime' }>;
 export interface Buff {
   skill: Lasting;
   left: number;
@@ -56,6 +56,8 @@ export interface BattleState {
   buffs: Buff[];
   binds: { effect: BindEffect; left: number }[];
   veil: { cells: number[]; left: number } | null;
+  /** 下一次轉珠為自由轉珠的秒數，0 為一般轉珠 */
+  freeSec: number;
   turn: number;
   outcome: Outcome;
 }
@@ -82,6 +84,8 @@ export interface TurnResult {
   state: BattleState;
   board: Board;
   heal: number;
+  /** 隊長技的攻擊倍率（取全隊最高） */
+  leaderMult: number;
   hits: Hit[];
   strikes: Strike[];
   casts: EnemyCast[];
@@ -109,10 +113,15 @@ export function advantage(from: Attr, to: Attr): number {
   return 1;
 }
 
-/** 單一屬性（或心珠）的總倍率；沒有消除該屬性時為 0 */
-export function orbMultiplier(groups: Group[], type: Group['type'], combo = groups.length): number {
-  const base = groups.filter((g) => g.type === type).reduce((sum, g) => sum + 1 + 0.25 * (g.count - 3), 0);
-  return base * (1 + 0.25 * (combo - 1));
+/** 每顆強化珠額外增加的倍率 */
+export const PLUS_RATE = 0.15;
+/** 單一屬性（或心珠）的總倍率；沒有消除該屬性時為 0。heartPct 為心珠兼具該屬性的百分比 */
+export function orbMultiplier(groups: Group[], type: Group['type'], combo = groups.length, heartPct = 0): number {
+  const base = (t: Group['type']) =>
+    groups
+      .filter((g) => g.type === t)
+      .reduce((sum, g) => sum + 1 + 0.25 * (g.count - 3) + PLUS_RATE * (g.plus ?? 0), 0);
+  return (base(type) + (base('heart') * heartPct) / 100) * (1 + 0.25 * (combo - 1));
 }
 
 const product = (list: number[]) => list.reduce((a, b) => a * b, 1);
@@ -144,6 +153,7 @@ export function createBattle(team: Fighter[], waves: EnemySpec[][], carry?: Carr
     buffs: [],
     binds: [],
     veil: null,
+    freeSec: 0,
     turn: 1,
     outcome: 'ongoing',
   };
@@ -156,9 +166,30 @@ export function pickTarget(enemies: Enemy[], wanted: number): number {
 
 const MIN_MOVE_MS = 1500;
 export function moveTime(s: BattleState): number {
+  if (s.freeSec > 0) return s.freeSec * 1000;
   const cut = s.binds.reduce((sum, b) => sum + (b.effect.type === 'shortTime' ? b.effect.sec : 0), 0);
-  const add = lasting(s, 'moveTime').reduce((sum, k) => sum + k.sec, 0);
+  const add = [...lasting(s, 'moveTime'), ...activeLeaders(s).filter((l) => l.type === 'moveTime')].reduce(
+    (sum, k) => sum + k.sec,
+    0,
+  );
   return Math.max(MIN_MOVE_MS, MOVE_MS + (add - cut) * 1000);
+}
+
+/** 隊長技對補珠的影響 */
+export function dropRule(s: BattleState): DropRule {
+  const leaders = activeLeaders(s);
+  return {
+    up: leaders.flatMap((l) => (l.type === 'dropUp' ? [{ type: l.attr, pct: l.pct }] : [])),
+    plus: leaders.flatMap((l) => (l.type === 'plusOrb' ? [l.attr] : [])),
+  };
+}
+
+function heartPct(s: BattleState, attr: Attr): number {
+  const sum = [...lasting(s, 'heartAs'), ...activeLeaders(s).filter((l) => l.type === 'heartAs')].reduce(
+    (n, k) => n + (k.attr === attr ? k.pct : 0),
+    0,
+  );
+  return Math.min(100, sum);
 }
 
 /** 可變的戰場，僅在本模組的結算過程中使用 */
@@ -229,13 +260,13 @@ function markOrbs(f: Field, count: number, mark: OrbMark) {
   }
 }
 
-function recolor(board: Board, to: Board[number]['type'], count: number, rng: Rng): Board {
+function recolor(board: Board, to: Board[number]['type'], count: number, rng: Rng, plus = false): Board {
   const next = board.slice();
   for (let n = 0; n < count; n++) {
     const rest = next.flatMap((o, i) => (o.type === to ? [] : [i]));
     if (rest.length === 0) break;
     const at = pick(rng, rest);
-    next[at] = { ...next[at], type: to };
+    next[at] = { ...next[at], type: to, ...(plus && { plus }) };
   }
   return next;
 }
@@ -245,7 +276,8 @@ function strikeTeam(f: Field, enemy: number, mult: number) {
   const taken = product([...activeLeaders(s).map(leaderTaken), ...lasting(s, 'reduce').map((k) => 1 - k.pct / 100)]);
   const damage = Math.round(s.enemies[enemy].atk * mult * taken);
   f.strikes.push({ enemy, damage });
-  s.hp = Math.max(0, s.hp - damage);
+  const endures = activeLeaders(s).some((l) => l.type === 'endure' && s.hp > 1 && (s.hp / s.maxHp) * 100 >= l.pct);
+  s.hp = Math.max(endures ? 1 : 0, s.hp - damage);
 }
 
 function applyEffect(f: Field, enemy: number, effect: EnemyEffect) {
@@ -340,7 +372,7 @@ export function playTurn(state: BattleState, board: Board, groups: Group[], targ
   const f: Field = { s: cloneState(state), board, rng, strikes: [], casts: [] };
   const { s } = f;
   if (state.outcome !== 'ongoing')
-    return { mid: state, state, board, heal: 0, hits: [], strikes: [], casts: [], selfDamage: 0 };
+    return { mid: state, state, board, heal: 0, leaderMult: 1, hits: [], strikes: [], casts: [], selfDamage: 0 };
 
   const { team } = s;
   const leaders = activeLeaders(s);
@@ -349,24 +381,40 @@ export function playTurn(state: BattleState, board: Board, groups: Group[], targ
     combo,
     hpRatio: s.hp / s.maxHp,
     kinds: ATTRS.filter((a) => groups.some((g) => g.type === a)).length,
+    biggest: Math.max(0, ...groups.map((g) => g.count)),
   };
 
   const rcv = team.reduce((sum, c) => sum + c.rcv, 0) * product(leaders.map(leaderRcv));
-  const heal = Math.min(s.maxHp - s.hp, Math.round(rcv * orbMultiplier(groups, 'heart', combo)));
+  let heal = Math.min(s.maxHp - s.hp, Math.round(rcv * orbMultiplier(groups, 'heart', combo)));
   const percent = (count: number, pct: number) => Math.round((s.maxHp * count * pct) / 100);
   let selfDamage = percent(groups.reduce((sum, g) => sum + (g.weather ?? 0), 0), WEATHER_PCT);
   s.hp = Math.max(0, s.hp + heal - selfDamage);
 
   const hits: Hit[] = [];
+  let leaderMult = 1;
   team.forEach((c, member) => {
+    const lead = product(leaders.map((l) => leaderAtk(l, c, ctx)));
     const power =
       c.atk *
-      orbMultiplier(groups, c.attr, combo) *
-      product(leaders.map((l) => leaderAtk(l, c, ctx))) *
-      product(lasting(s, 'boost').map((k) => (k.attr === c.attr ? k.mult : 1)));
+      orbMultiplier(groups, c.attr, combo, heartPct(s, c.attr)) *
+      lead *
+      product(lasting(s, 'boost').map((k) => (k.attr === c.attr ? k.mult : 1))) *
+      product(lasting(s, 'rally').map((k) => k.mult));
+    if (power <= 0) return;
+    leaderMult = Math.max(leaderMult, lead);
     const at = pickTarget(s.enemies, target);
-    if (power > 0 && at >= 0) hits.push(hitEnemy(s, at, { member, attr: c.attr, power, turn: { groups, combo } }));
+    const all = groups.some((g) => g.type === c.attr && g.count >= BIG_GROUP);
+    s.enemies.forEach((e, i) => {
+      if (e.hp > 0 && (all || i === at)) hits.push(hitEnemy(s, i, { member, attr: c.attr, power, turn: { groups, combo } }));
+    });
   });
+  const dealt = hits.reduce((sum, h) => sum + (h.kind === 'hit' ? h.damage : 0), 0);
+  const drained = lasting(s, 'drain').reduce((sum, k) => sum + Math.round((dealt * k.pct) / 100), 0);
+  if (s.hp > 0) {
+    const gain = Math.min(s.maxHp - s.hp, drained);
+    s.hp += gain;
+    heal += gain;
+  }
   for (const { skill, power } of s.buffs) {
     if (skill.type !== 'poison') continue;
     s.enemies.forEach((e, enemy) => {
@@ -399,7 +447,7 @@ export function playTurn(state: BattleState, board: Board, groups: Group[], targ
     s.buffs = tick(s.buffs);
   }
   if (s.hp <= 0) s.outcome = 'lose';
-  return { mid, state: s, board: f.board, heal, hits, strikes: f.strikes, casts: f.casts, selfDamage };
+  return { mid, state: s, board: f.board, heal, leaderMult, hits, strikes: f.strikes, casts: f.casts, selfDamage };
 }
 
 export function canUseSkill(s: BattleState, member: number): boolean {
@@ -427,10 +475,24 @@ export function useSkill(state: BattleState, board: Board, member: number, rng: 
 
   switch (skill.type) {
     case 'convert':
-      f.board = board.map((o) => (o.type === skill.from ? { ...o, type: skill.to } : o));
+      f.board = board.map((o) => (o.type === skill.from ? { ...o, type: skill.to, ...(skill.plus && { plus: true }) } : o));
       break;
     case 'create':
-      f.board = recolor(board, skill.to, skill.count, rng);
+      f.board = recolor(board, skill.to, skill.count, rng, skill.plus);
+      break;
+    case 'enhance':
+      f.board = board.map((o) => (o.type === skill.attr || o.type === 'heart' ? { ...o, plus: true } : o));
+      break;
+    case 'freeMove':
+      s.freeSec = skill.sec;
+      break;
+    case 'gravity':
+      s.enemies.forEach((e, enemy) => {
+        if (e.hp <= 0) return;
+        const damage = Math.floor((e.hp * skill.pct) / 100);
+        hurt(e, damage);
+        hits.push({ member, enemy, damage, effect: 1, kind: 'hit' });
+      });
       break;
     case 'reshuffle':
       f.board = createBoard(rng);
@@ -445,7 +507,7 @@ export function useSkill(state: BattleState, board: Board, member: number, rng: 
       attackAll(skill.attr, skill.mult);
       break;
     case 'purify':
-      f.board = board.map((o) => ({ type: o.type }));
+      f.board = board.map(({ mark: _, ...o }) => o);
       s.veil = null;
       healPct(skill.heal);
       break;

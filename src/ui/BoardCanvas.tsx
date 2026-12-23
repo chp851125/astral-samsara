@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { CELLS, COLS, ROWS, colOf, rowOf, swap, type Board, type ResolveStep } from '../core/board';
-import { drawMark, ORB_COLOR, orbSprite } from './orbArt';
+import { drawMark, drawPlus, ORB_COLOR, orbSprite } from './orbArt';
 
 const BAR = 0.16; // 時間條高度（以格為單位）
 const CLEAR_MS = 260;
@@ -12,8 +12,8 @@ interface Props {
   veil?: number[];
   moveMs: number;
   disabled?: boolean;
-  /** 轉珠結束，回傳要播放的消除過程 */
-  onRelease: (board: Board) => ResolveStep[];
+  /** 轉珠結束，回傳要播放的消除過程；null 表示不結算 */
+  onRelease: (board: Board) => ResolveStep[] | null;
   onCombo: (combo: number) => void;
   /** 消除動畫播完 */
   onSettled: () => void;
@@ -32,10 +32,11 @@ export function BoardCanvas(props: Props) {
   const boardRef = useRef(props.board);
   const wakeRef = useRef<() => void>(() => {});
 
+  // 只在 board 換新時同步；停用狀態改變時不可蓋回轉珠前的盤面
   useEffect(() => {
     boardRef.current = props.board;
-    wakeRef.current();
-  }, [props.board, props.disabled, props.veil]);
+  }, [props.board]);
+  useEffect(() => wakeRef.current(), [props.board, props.disabled, props.veil]);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -66,7 +67,8 @@ export function BoardCanvas(props: Props) {
         const s = cell * scale;
         g.globalAlpha = alpha;
         g.drawImage(orbSprite(boardRef.current[i].type, cell), x + (cell - s) / 2, y + (cell - s) / 2, s, s);
-        const { mark } = boardRef.current[i];
+        const { mark, plus } = boardRef.current[i];
+        if (plus) drawPlus(g, x + (cell - s) / 2, y + (cell - s) / 2, s);
         if (mark) drawMark(g, mark, x, y, cell);
         g.globalAlpha = 1;
       };
@@ -152,7 +154,8 @@ export function BoardCanvas(props: Props) {
       phase = { kind: 'idle' };
       if (moved) {
         combo = 0;
-        beginStep(latest.current.onRelease(boardRef.current), 0, performance.now());
+        const steps = latest.current.onRelease(boardRef.current);
+        if (steps) beginStep(steps, 0, performance.now());
       }
       wake();
     };

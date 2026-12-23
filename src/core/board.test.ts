@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CELLS, COLS, createBoard, findGroups, resolveBoard, swap, type Board, type OrbType } from './board';
+import { CELLS, collapse, COLS, createBoard, findGroups, resolveBoard, swap, type Board, type OrbType } from './board';
 import { createRng } from './rng';
 
 const KEY: Record<string, OrbType> = { F: 'fire', W: 'water', I: 'wind', L: 'light', D: 'dark', H: 'heart' };
@@ -50,6 +50,21 @@ describe('resolveBoard', () => {
     expect(steps[0].groups).toEqual([{ type: 'water', count: 3, cells: [7, 13, 19] }]);
     expect(steps[0].fallFrom[3 * COLS + 1]).toBe(0);
     expect(steps[1].groups.some((g) => g.type === 'fire' && g.count >= 3)).toBe(true);
+  });
+
+  it('相連 5 顆以上留下 1 顆強化珠，3 顆則不留', () => {
+    const step = (...rows: string[]) => resolveBoard(parse(...rows), createRng(1))[0];
+    const big = step('WILDHW', 'ILDHWI', 'LDHWIL', 'DHWILD', 'FFFFFW');
+    expect(big.groups[0].count).toBe(5);
+    expect(big.board[28]).toEqual({ type: 'fire', plus: true });
+    expect(big.board.filter((o) => o.plus)).toHaveLength(1);
+    expect(step('WILDHW', 'ILDHWI', 'LDHWIL', 'DHWILD', 'FFFWID').board.some((o) => o.plus)).toBe(false);
+  });
+
+  it('補珠規則：掉落率與必為強化珠', () => {
+    const start = parse('WILDHW', 'ILDHWI', 'LDHWIL', 'DHWILD', 'FFFWID');
+    const first = collapse(start, [24, 25, 26], createRng(1), { up: [{ type: 'dark', pct: 100 }], plus: ['dark'] });
+    expect(first.board.slice(0, 3)).toEqual(Array(3).fill({ type: 'dark', plus: true }));
   });
 
   it('結束時盤面填滿且無組合，相同 seed 結果相同', () => {

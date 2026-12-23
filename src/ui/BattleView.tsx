@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   canUseSkill,
+  dropRule,
   isBound,
   moveTime,
   nextAction,
@@ -47,9 +48,10 @@ interface Show {
   casts: EnemyCast[];
   heal: number;
   hurt: number;
+  leaderMult: number;
 }
 
-const NOTHING: Show = { hits: [], strikes: [], casts: [], heal: 0, hurt: 0 };
+const NOTHING: Show = { hits: [], strikes: [], casts: [], heal: 0, hurt: 0, leaderMult: 1 };
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const leftText = (left: number) => (left >= WHOLE_FIGHT ? '∞' : left);
 
@@ -107,7 +109,7 @@ export function BattleView({ team, waves, carry, reward, onWin, onLose, next, on
   const settle = async () => {
     const { result, board: resolved } = pending.current!;
     setBoard(resolved);
-    setShow({ ...NOTHING, hits: result.hits, heal: result.heal });
+    setShow({ ...NOTHING, hits: result.hits, heal: result.heal, leaderMult: result.leaderMult });
     setState(result.mid);
     if (result.hits.length > 0 || result.heal > 0) await wait(900);
     if (!alive.current) return;
@@ -194,7 +196,12 @@ export function BattleView({ team, waves, carry, reward, onWin, onLose, next, on
             ))}
           </div>
         ) : (
-          combo > 0 && <strong key={combo}>{combo} Combo</strong>
+          combo > 0 && (
+            <strong key={combo}>
+              {combo} Combo
+              {show.leaderMult > 1 && <small>　隊長技 ×{Number(show.leaderMult.toFixed(2))}</small>}
+            </strong>
+          )
         )}
       </div>
 
@@ -207,6 +214,7 @@ export function BattleView({ team, waves, carry, reward, onWin, onLose, next, on
             disabled={busy}
           >
             <CardArt card={f} />
+            {(i === 0 || i === team.length - 1) && <span className="tag">{i === 0 ? '隊長' : '戰友'}</span>}
             {state.cooldowns[i] > 0 && <span className="member-cd">{state.cooldowns[i]}</span>}
           </button>
         ))}
@@ -220,6 +228,7 @@ export function BattleView({ team, waves, carry, reward, onWin, onLose, next, on
         </span>
       </div>
       <div className="effects">
+        {state.freeSec > 0 && <span className="chip">自由轉珠 {state.freeSec} 秒</span>}
         {state.binds.map(({ effect, left }) => (
           <span key={effect.type} className="chip bad">
             {EFFECT_LABEL[effect.type]} {left}
@@ -239,7 +248,12 @@ export function BattleView({ team, waves, carry, reward, onWin, onLose, next, on
         moveMs={moveTime(state)}
         disabled={busy || state.outcome !== 'ongoing'}
         onRelease={(b) => {
-          const steps = resolveBoard(b, rng.current);
+          if (state.freeSec > 0) {
+            setState({ ...state, freeSec: 0 });
+            setBoard(b);
+            return null;
+          }
+          const steps = resolveBoard(b, rng.current, dropRule(state));
           const resolved = steps.at(-1)?.board ?? b;
           const groups = steps.flatMap((s) => s.groups);
           pending.current = { result: playTurn(state, resolved, groups, aim, rng.current), board: resolved };
