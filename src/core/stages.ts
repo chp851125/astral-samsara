@@ -21,9 +21,9 @@ const MOB = { hp: 2800, atk: 800, def: 30 };
 const BOSS = { hp: 16000, atk: 2100, def: 80 };
 
 const DIFF: Record<Difficulty, { hp: number; atk: number; tier: number; waves: number; skills: number }> = {
-  easy: { hp: 1, atk: 1, tier: 0, waves: 3, skills: 1 },
-  normal: { hp: 2.8, atk: 1.7, tier: 0.4, waves: 3, skills: 2 },
-  hard: { hp: 7, atk: 2.6, tier: 0.8, waves: 4, skills: 3 },
+  easy: { hp: 2, atk: 1.35, tier: 0, waves: 3, skills: 1 },
+  normal: { hp: 5.5, atk: 2, tier: 0.4, waves: 3, skills: 2 },
+  hard: { hp: 11, atk: 2.4, tier: 0.8, waves: 4, skills: 3 },
 };
 
 const GROUPS: EffectType[][] = [
@@ -73,7 +73,7 @@ function makeEffect(type: EffectType, tier: number, maxHp: number, on: Trigger['
     case 'attrShield':
       return { type, attr: pick(rng, ATTRS), turns: guardTurns };
     case 'comboShield':
-      return { type, combo: n(3, 6), turns: guardTurns };
+      return { type, combo: n(3, 5), turns: guardTurns };
     case 'absorbDamage':
       return { type, limit: Math.round(maxHp * 0.25), turns: guardTurns };
     case 'absorbAttr':
@@ -89,7 +89,7 @@ function makeEffect(type: EffectType, tier: number, maxHp: number, on: Trigger['
     case 'resetCd':
       return { type };
     case 'heavy':
-      return { type, mult: n(15, 22) / 10 };
+      return { type, mult: n(14, 18) / 10 };
   }
 }
 
@@ -166,7 +166,7 @@ export function stageWaves({ region, index, difficulty }: StageRef): EnemySpec[]
   const d = DIFF[difficulty];
   const order = r * STAGES_PER_REGION + index;
   const rng = createRng(1000 + order * 10 + DIFFICULTIES.indexOf(difficulty));
-  const p: Power = { hp: d.hp * (1 + order * 0.12), atk: d.atk * (1 + order * 0.04), tier: d.tier + order * 0.014 };
+  const p: Power = { hp: d.hp * (1 + order * 0.1), atk: d.atk * (1 + order * 0.025), tier: d.tier + order * 0.014 };
   const waves = Array.from({ length: d.waves - 1 }, (_, w) =>
     mobWave(region, p, difficulty === 'hard' || (difficulty === 'normal' && w > 0), rng),
   );
@@ -184,8 +184,8 @@ export function towerWave(tower: Series, floor: number): EnemySpec[] {
   const rng = createRng(50000 + t * 1000 + floor);
   const top = TOWER_FLOORS[tower];
   // 50 層塔成長較快，頂層約等於星界塔第 80 層
-  const depth = (floor - 1) * (top > 50 ? 1 : 1.6);
-  const p: Power = { hp: 1.036 ** depth, atk: 1 + depth * 0.026, tier: Math.min(1, depth / 100) };
+  const depth = (floor - 1) * (top > 50 ? 1 : 1.9);
+  const p: Power = { hp: 1.4 * 1.036 ** depth, atk: 1.1 + depth * 0.022, tier: Math.min(1, depth / 100) };
   if (!isBossFloor(floor)) return mobWave(tower, p, floor > 5 && floor % 3 === 0, rng);
 
   const nth = floor / BOSS_EVERY - 1;
