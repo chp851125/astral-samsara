@@ -4,6 +4,7 @@ import {
   canUseSkill,
   createBattle as createWaves,
   dropRule,
+  memberDamage,
   moveTime,
   orbMultiplier,
   playTurn as playTurnOn,
@@ -91,6 +92,14 @@ describe('playTurn', () => {
     const r = playTurn(s, [group('fire')], 1);
     expect(r.hits.map((h) => h.enemy)).toEqual([1, 0]);
     expect(r.strikes).toEqual([]);
+    expect(r.state.outcome).toBe('win');
+  });
+
+  it('敵人全滅後其餘隊員仍計算傷害，並可統計各隊員總傷害', () => {
+    const s = createBattle([fighter('fire'), fighter('water'), fighter('fire', { atk: 300 })], [enemy('fire', 50)]);
+    const r = playTurn(s, [group('fire')], 0);
+    expect(memberDamage(r.hits, 3)).toEqual([100, null, 300]);
+    expect(r.mid.enemies[0].hp).toBe(0);
     expect(r.state.outcome).toBe('win');
   });
 

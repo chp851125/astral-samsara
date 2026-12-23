@@ -3,6 +3,7 @@ import {
   canUseSkill,
   dropRule,
   isBound,
+  memberDamage,
   moveTime,
   nextAction,
   pickTarget,
@@ -27,6 +28,7 @@ import { BoardCanvas } from './BoardCanvas';
 import { CardDialog, Dialog } from './CardDialog';
 import { CardArt } from './CardTile';
 import { artUrl } from './art';
+import { Beams, FLIGHT_MS, SHOT_GAP_MS, type Shot } from './Beams';
 import { GLYPH, ORB_COLOR } from './orbArt';
 
 interface Props {
@@ -49,10 +51,17 @@ interface Show {
   heal: number;
   hurt: number;
   leaderMult: number;
+  shots: Shot[];
 }
 
-const NOTHING: Show = { hits: [], strikes: [], casts: [], heal: 0, hurt: 0, leaderMult: 1 };
+const NOTHING: Show = { hits: [], strikes: [], casts: [], heal: 0, hurt: 0, leaderMult: 1, shots: [] };
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const damageText = (n: number) => (n >= 100000 ? `${(n / 10000).toFixed(1)}萬` : n);
+/** 各隊員依序出手的延遲；持續傷害排在最後 */
+function shotDelay(hits: Hit[], member: number): number {
+  const order = [...new Set(hits.map((h) => h.member))];
+  return order.indexOf(member) * SHOT_GAP_MS;
+}
 const leftText = (left: number) => (left >= WHOLE_FIGHT ? '∞' : left);
 
 export function Bar({ value, max, color }: { value: number; max: number; color: string }) {
@@ -74,6 +83,9 @@ export function BattleView({ team, waves, carry, reward, onWin, onLose, next, on
   const [member, setMember] = useState<number | null>(null);
   const [foe, setFoe] = useState<number | null>(null);
   const [show, setShow] = useState<Show>({ ...NOTHING, casts: begin.casts });
+  /** 上一次攻擊各隊員的傷害，保留到下次出手 */
+  const [dealt, setDealt] = useState<(number | null)[]>([]);
+  const root = useRef<HTMLDivElement>(null);
   const pending = useRef<{ result: TurnResult; board: Board } | null>(null);
   const alive = useRef(true);
 
@@ -90,6 +102,24 @@ export function BattleView({ team, waves, carry, reward, onWin, onLose, next, on
       alive.current = false;
     };
   }, [begin]);
+
+  /** 播放我方攻擊，光束命中時才扣血 */
+  const volley = async (hits: Hit[], mid: BattleState, extra: Partial<Show> = {}) => {
+    const shots = hits
+      .filter((h) => h.member >= 0)
+      .map((h) => ({
+        from: `[data-member="${h.member}"]`,
+        to: `[data-enemy="${h.enemy}"]`,
+        color: ORB_COLOR[team[h.member].attr],
+        delay: shotDelay(hits, h.member),
+      }));
+    setDealt(memberDamage(hits, team.length));
+    setShow({ ...NOTHING, ...extra, hits, shots });
+    await wait(FLIGHT_MS);
+    if (!alive.current) return;
+    setState(mid);
+    await wait(Math.max(0, ...hits.map((h) => shotDelay(hits, h.member))) + 750);
+  };
 
   /** 播放敵方行動或換波，最後交還操作 */
   const finish = async (end: BattleState, endBoard: Board, show: Show) => {
@@ -109,33 +139,42 @@ export function BattleView({ team, waves, carry, reward, onWin, onLose, next, on
   const settle = async () => {
     const { result, board: resolved } = pending.current!;
     setBoard(resolved);
-    setShow({ ...NOTHING, hits: result.hits, heal: result.heal, leaderMult: result.leaderMult });
-    setState(result.mid);
-    if (result.hits.length > 0 || result.heal > 0) await wait(900);
+    const { heal, leaderMult } = result;
+    if (result.hits.length > 0) await volley(result.hits, result.mid, { heal, leaderMult });
+    else {
+      setShow({ ...NOTHING, heal, leaderMult });
+      setState(result.mid);
+      if (heal > 0) await wait(900);
+    }
     if (!alive.current) return;
     const hurt = result.selfDamage + result.strikes.reduce((sum, s) => sum + s.damage, 0);
-    await finish(result.state, result.board, { ...NOTHING, strikes: result.strikes, casts: result.casts, hurt });
+    await finish(result.state, result.board, { ...NOTHING, strikes: result.strikes, casts: result.casts, hurt, shots: result.strikes.map((s) => ({
+        from: `[data-enemy="${s.enemy}"]`,
+        to: '.party',
+        color: ORB_COLOR[state.enemies[s.enemy].attr],
+        delay: 0,
+      })) });
   };
 
   const cast = async (who: number) => {
     const r = castSkill(state, board, who, rng.current);
     setMember(null);
-    setState(r.mid);
     setBoard(r.board);
     setBusy(true);
     if (r.hits.length > 0) {
-      setShow({ ...NOTHING, hits: r.hits });
-      await wait(800);
+      await volley(r.hits, r.mid);
       if (!alive.current) return;
     }
     await finish(r.state, r.board, { ...NOTHING, casts: r.casts });
   };
 
   const aim = pickTarget(state.enemies, target);
+  const best = Math.max(...dealt.map((d) => d ?? 0));
   const ended = state.outcome !== 'ongoing' && !busy;
 
   return (
-    <div className={`battle${show.strikes.length > 0 ? ' shaken' : ''}`}>
+    <div ref={root} className={`battle${show.strikes.length > 0 ? ' shaken' : ''}`}>
+      <Beams shots={show.shots} root={root} />
       <p className="wave">
         {state.waves.length > 1 && `第 ${state.wave + 1} / ${state.waves.length} 波　`}第 {state.turn} 回合
       </p>
@@ -143,6 +182,7 @@ export function BattleView({ team, waves, carry, reward, onWin, onLose, next, on
         {state.enemies.map((e, i) => (
           <div key={`${state.wave}-${i}`} className={`enemy-box${e.boss ? ' boss' : ''}`}>
             <button
+              data-enemy={i}
               className={`enemy${i === aim ? ' aimed' : ''}${e.hp <= 0 ? ' dead' : ''}${show.strikes.some((s) => s.enemy === i) ? ' striking' : ''}${show.hits.some((h) => h.enemy === i && h.kind === 'hit') ? ' struck' : ''}`}
               onClick={() => (i === aim ? setFoe(i) : setTarget(i))}
               disabled={e.hp <= 0}
@@ -168,7 +208,7 @@ export function BattleView({ team, waves, carry, reward, onWin, onLose, next, on
                       key={k}
                       style={{
                         color: h.member < 0 ? '#c9f27a' : ORB_COLOR[team[h.member].attr][0],
-                        animationDelay: `${k * 70}ms`,
+                        animationDelay: `${shotDelay(show.hits, h.member) + FLIGHT_MS}ms`,
                       }}
                     >
                       {h.kind === 'block' ? '擋下' : h.kind === 'absorb' ? `吸收 +${h.damage}` : h.damage}
@@ -209,12 +249,22 @@ export function BattleView({ team, waves, carry, reward, onWin, onLose, next, on
         {team.map((f, i) => (
           <button
             key={i}
+            data-member={i}
+            style={{ animationDelay: `${Math.max(0, shotDelay(show.hits, i))}ms` }}
             className={`member${show.hits.some((h) => h.member === i) ? ' acting' : ''}${canUseSkill(state, i) ? ' ready' : ''}`}
             onClick={() => setMember(i)}
             disabled={busy}
           >
             <CardArt card={f} />
             {(i === 0 || i === team.length - 1) && <span className="tag">{i === 0 ? '隊長' : '戰友'}</span>}
+            {dealt[i] != null && (
+              <b
+                className={`dealt${best > 0 && dealt[i] === best ? ' best' : ''}`}
+                style={{ color: ORB_COLOR[f.attr][0], animationDelay: `${Math.max(0, shotDelay(show.hits, i))}ms` }}
+              >
+                {damageText(dealt[i])}
+              </b>
+            )}
             {state.cooldowns[i] > 0 && <span className="member-cd">{state.cooldowns[i]}</span>}
           </button>
         ))}
@@ -259,6 +309,7 @@ export function BattleView({ team, waves, carry, reward, onWin, onLose, next, on
           pending.current = { result: playTurn(state, resolved, groups, aim, rng.current), board: resolved };
           setBusy(true);
           setCombo(0);
+          setDealt([]);
           return steps;
         }}
         onCombo={setCombo}
