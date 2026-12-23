@@ -391,6 +391,8 @@ export function playTurn(state: BattleState, board: Board, groups: Group[], targ
   s.hp = Math.max(0, s.hp + heal - selfDamage);
 
   const hits: Hit[] = [];
+  /** 敵人全滅後其餘隊員的傷害，只供顯示 */
+  const overkill: Hit[] = [];
   let leaderMult = 1;
   team.forEach((c, member) => {
     const lead = product(leaders.map((l) => leaderAtk(l, c, ctx)));
@@ -403,12 +405,20 @@ export function playTurn(state: BattleState, board: Board, groups: Group[], targ
     if (power <= 0) return;
     leaderMult = Math.max(leaderMult, lead);
     const at = pickTarget(s.enemies, target);
+    if (at < 0) {
+      const last = hits.at(-1)!.enemy;
+      const ghost = cloneState(s);
+      ghost.enemies[last].guards = [];
+      overkill.push(hitEnemy(ghost, last, { member, attr: c.attr, power, turn: { groups, combo } }));
+      return;
+    }
     const all = groups.some((g) => g.type === c.attr && g.count >= BIG_GROUP);
     s.enemies.forEach((e, i) => {
       if (e.hp > 0 && (all || i === at)) hits.push(hitEnemy(s, i, { member, attr: c.attr, power, turn: { groups, combo } }));
     });
   });
   const dealt = hits.reduce((sum, h) => sum + (h.kind === 'hit' ? h.damage : 0), 0);
+  hits.push(...overkill);
   const drained = lasting(s, 'drain').reduce((sum, k) => sum + Math.round((dealt * k.pct) / 100), 0);
   if (s.hp > 0) {
     const gain = Math.min(s.maxHp - s.hp, drained);
@@ -448,6 +458,13 @@ export function playTurn(state: BattleState, board: Board, groups: Group[], targ
   }
   if (s.hp <= 0) s.outcome = 'lose';
   return { mid, state: s, board: f.board, heal, leaderMult, hits, strikes: f.strikes, casts: f.casts, selfDamage };
+}
+
+/** 各隊員造成的總傷害；沒有出手為 null，被擋下或吸收為 0 */
+export function memberDamage(hits: Hit[], size: number): (number | null)[] {
+  const total: (number | null)[] = Array(size).fill(null);
+  for (const h of hits) if (h.member >= 0) total[h.member] = (total[h.member] ?? 0) + (h.kind === 'hit' ? h.damage : 0);
+  return total;
 }
 
 export function canUseSkill(s: BattleState, member: number): boolean {

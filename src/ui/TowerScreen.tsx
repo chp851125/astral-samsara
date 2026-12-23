@@ -8,7 +8,7 @@ import { TOWER_FLOORS, TOWER_LABEL } from '../data/enemies';
 import { BattleView } from './BattleView';
 import { Dialog } from './CardDialog';
 import { NeedTeam } from './NeedTeam';
-import { Page } from './Page';
+import { BattlePage, Page } from './Page';
 
 interface Props {
   save: SaveData;
@@ -92,17 +92,28 @@ interface BattleProps {
 }
 
 function TowerBattle({ save, onSave, tower, onExit }: BattleProps) {
-  // 過關後存檔會立即前進，畫面仍停在打完的那一層直到按下按鈕
   const [run, setRun] = useState<TowerRun>(save.towers[tower].run!);
   const [reward, setReward] = useState(0);
   const [attempt, setAttempt] = useState(0);
-  const top = run.floor >= TOWER_FLOORS[tower];
   const goOn = (next: TowerRun) => {
     setRun(next);
     setAttempt(attempt + 1);
   };
   return (
-    <Page title={`${TOWER_LABEL[tower]}　第 ${run.floor} 層`} scene={tower} onBack={onExit}>
+    <BattlePage
+      title={`${TOWER_LABEL[tower]}　第 ${run.floor} 層`}
+      scene={tower}
+      warning="會回到第 1 層，最高紀錄保留。只想休息的話，直接關閉網頁即可，下次從這一層繼續。"
+      onGiveUp={() => {
+        onSave(endRun(save, tower));
+        onExit();
+      }}
+    >
+      {run.floor > 1 && attempt > 0 && (
+        <p className="floor-clear" key={`clear-${attempt}`} role="status">
+          第 {run.floor - 1} 層突破{reward > 0 && `　✦ +${reward}`}
+        </p>
+      )}
       <BattleView
         key={attempt}
         team={toFighters(run.team)}
@@ -111,12 +122,13 @@ function TowerBattle({ save, onSave, tower, onExit }: BattleProps) {
         reward={reward}
         onWin={(end) => {
           setReward(floorReward(save, tower, run.floor));
-          onSave(winFloor(save, tower, end));
+          const after = winFloor(save, tower, end);
+          onSave(after);
+          const upper = after.towers[tower].run;
+          if (upper) goOn(upper);
         }}
         onLose={() => onSave(endRun(save, tower))}
-        next={
-          top ? { label: '登頂！返回', go: onExit } : { label: '前往下一層', go: () => goOn(save.towers[tower].run!) }
-        }
+        next={{ label: '登頂！返回', go: onExit }}
         onRestart={() => {
           const again = startRun(save, tower);
           if (!again) return onExit();
@@ -125,6 +137,6 @@ function TowerBattle({ save, onSave, tower, onExit }: BattleProps) {
         }}
         onExit={onExit}
       />
-    </Page>
+    </BattlePage>
   );
 }

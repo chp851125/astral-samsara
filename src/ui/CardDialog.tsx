@@ -27,15 +27,15 @@ export function CardDialog({ card, onClose, children }: { card: Card; onClose: (
         </div>
       </div>
       <div className="skill">
+        <h4>隊長技　{LEADER_LABEL[card.leaderSkill.type]}</h4>
+        <p>{describeLeader(card.leaderSkill)}</p>
+      </div>
+      <div className="skill">
         <h4>
           主動技　{ACTIVE_LABEL[card.activeSkill.type]}
           <small>CD {card.activeSkill.cd}</small>
         </h4>
         <p>{describeActive(card.activeSkill)}</p>
-      </div>
-      <div className="skill">
-        <h4>隊長技　{LEADER_LABEL[card.leaderSkill.type]}</h4>
-        <p>{describeLeader(card.leaderSkill)}</p>
       </div>
       {children}
       <button className="btn ghost" onClick={onClose}>

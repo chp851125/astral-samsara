@@ -14,7 +14,7 @@ import {
 import { REGION_LABEL, STAGES } from '../data/enemies';
 import { BattleView } from './BattleView';
 import { NeedTeam } from './NeedTeam';
-import { Page } from './Page';
+import { BattlePage, Page } from './Page';
 import { usePersisted } from './usePersisted';
 
 interface Props {
@@ -87,7 +87,12 @@ function StageBattle({ save, onSave, stage, onExit }: BattleProps) {
   const [team] = useState(() => battleTeam(save)!);
   const [reward, setReward] = useState(0);
   return (
-    <Page title={`${STAGES[stage.region][stage.index].name}（${DIFFICULTY_LABEL[stage.difficulty]}）`} scene={stage.region} onBack={onExit}>
+    <BattlePage
+      title={`${STAGES[stage.region][stage.index].name}（${DIFFICULTY_LABEL[stage.difficulty]}）`}
+      scene={stage.region}
+      warning="會離開這一關，本次戰鬥沒有獎勵。"
+      onGiveUp={onExit}
+    >
       <BattleView
         key={round}
         team={team}
@@ -100,6 +105,6 @@ function StageBattle({ save, onSave, stage, onExit }: BattleProps) {
         onRestart={() => setRound(round + 1)}
         onExit={onExit}
       />
-    </Page>
+    </BattlePage>
   );
 }
