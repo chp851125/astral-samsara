@@ -4,7 +4,7 @@ import { CARD_BY_ID } from '../data/cards';
 import { CardArt } from './CardTile';
 import { Backdrop } from './Page';
 
-const TAG: Record<DrawResult['kind'], string> = { new: 'NEW', up: '升級', max: '星魂 +1' };
+const TAG: Record<DrawResult['kind'], string> = { new: 'NEW', dup: '重複' };
 
 interface Props {
   results: DrawResult[];
@@ -40,7 +40,7 @@ export function DrawReveal({ results, onClose, closeLabel = '確定', plain }: P
           return i < shown ? (
             <div key={i} className={`reveal r${card.rarity}`}>
               <CardArt card={card} />
-              {!plain && <span className={`tag ${r.kind}`}>{r.kind === 'up' ? `Lv.${r.level}` : TAG[r.kind]}</span>}
+              {!plain && <span className={`tag ${r.kind}`}>{TAG[r.kind]}</span>}
             </div>
           ) : (
             <div key={i} className="card-back" />

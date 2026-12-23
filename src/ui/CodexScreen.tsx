@@ -17,11 +17,11 @@ export function CodexScreen({ onBack, owned }: { onBack: () => void; owned?: Own
       <FilterBar value={filter} onChange={setFilter} />
       <p className="muted">
         {list.length} / {CARDS.length}
-        {owned && `　持有 ${Object.keys(owned).length}`}
+        {owned && `　持有 ${owned.length}`}
       </p>
       <div className="card-grid">
         {list.map((c) => (
-          <CardTile key={c.id} card={c} level={owned?.[c.id]} dim={owned && !(c.id in owned)} onClick={() => setOpen(c)} />
+          <CardTile key={c.id} card={c} dim={owned && !owned.includes(c.id)} onClick={() => setOpen(c)} />
         ))}
       </div>
       {open && <CardDialog card={open} onClose={() => setOpen(null)} />}

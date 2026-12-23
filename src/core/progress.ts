@@ -45,7 +45,7 @@ const setTower = (save: SaveData, tower: Series, best: number, run: TowerRun | n
 export function startRun(save: SaveData, tower: Series): SaveData | null {
   const team = currentTeam(save);
   if (!team) return null;
-  const fighters = toFighters(save, team);
+  const fighters = toFighters(team);
   const run: TowerRun = {
     floor: 1,
     hp: teamHp(fighters),

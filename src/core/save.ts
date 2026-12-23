@@ -1,12 +1,12 @@
 import { CARD_BY_ID, CARDS } from '../data/cards';
 import { TOWER_FLOORS } from '../data/enemies';
 import { ALLY_SLOT, emptyTeams, TEAM_COUNT, TEAM_SIZE, type Card, type Team, type TeamBook } from './cards';
-import { DRAW_COST, drawCards, MAX_LEVEL, withLevel, type DrawResult, type Owned } from './gacha';
+import { DRAW_COST, drawCards, type DrawResult, type Owned } from './gacha';
 import type { Rng } from './rng';
 import { SERIES, type Series } from './skills';
 import { isStageId } from './stages';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const SLOT_COUNT = 3;
 export const MIN_PICK = 5;
 export const DRAW_RANGE = [10, 300] as const;
@@ -53,7 +53,7 @@ export const isDrawForFun = (mode: Mode) => mode === 'all' || mode === 'pick';
 
 /** 依星級與攻擊力挑 5 名，戰友取與隊長同屬性的 5★ */
 export function autoTeam(owned: Owned): Team {
-  const best = Object.keys(owned)
+  const best = owned
     .map((id) => CARD_BY_ID.get(id)!)
     .sort((a, b) => b.rarity - a.rarity || b.atk - a.atk)
     .slice(0, ALLY_SLOT);
@@ -74,19 +74,18 @@ function build(mode: Mode, owned: Owned): SaveData {
   return { version: SAVE_VERSION, mode, owned, souls: 0, teams, cleared: [], towers: emptyTowers(), updatedAt: 0 };
 }
 
-const maxed = (ids: string[]): Owned => Object.fromEntries(ids.map((id) => [id, MAX_LEVEL]));
-
-export const createAllSave = () => build('all', maxed(CARDS.map((c) => c.id)));
+export const createAllSave = () => build('all', CARDS.map((c) => c.id));
 
 export function createPickSave(ids: string[]): SaveData {
-  if (new Set(ids).size < MIN_PICK) throw new Error(`至少選擇 ${MIN_PICK} 名角色`);
-  return build('pick', maxed(ids));
+  const owned = [...new Set(ids)];
+  if (owned.length < MIN_PICK) throw new Error(`至少選擇 ${MIN_PICK} 名角色`);
+  return build('pick', owned);
 }
 
 export function createDrawSave(mode: 'draw' | 'story', count: number, rng: Rng) {
-  let { owned, results } = drawCards(CARDS, {}, count, rng);
+  let { owned, results } = drawCards(CARDS, [], count, rng);
   // 極低機率抽不滿 5 名不同角色，補抽到可組隊為止
-  while (Object.keys(owned).length < MIN_PICK) {
+  while (owned.length < MIN_PICK) {
     const more = drawCards(CARDS, owned, 1, rng);
     owned = more.owned;
     results = [...results, ...more.results];
@@ -98,7 +97,7 @@ export const clampDraws = (n: number) =>
   Math.min(DRAW_RANGE[1], Math.max(DRAW_RANGE[0], Math.round(Number.isFinite(n) ? n : DRAW_RANGE[0])));
 
 export function drawWithSouls(save: SaveData, count: number, rng: Rng): { save: SaveData; results: DrawResult[] } {
-  if (isDrawForFun(save.mode)) return { save, results: drawCards(CARDS, {}, count, rng).results };
+  if (isDrawForFun(save.mode)) return { save, results: drawCards(CARDS, [], count, rng).results };
   if (save.souls < count * DRAW_COST) throw new Error('星魂不足');
   const { owned, results, refund } = drawCards(CARDS, save.owned, count, rng);
   return { save: { ...save, owned, souls: save.souls - count * DRAW_COST + refund }, results };
@@ -110,13 +109,11 @@ export function currentTeam(save: SaveData): string[] | null {
   return team.every((id) => id !== null) ? team : null;
 }
 
-/** 戰友視為滿級 */
-export const toFighters = (save: SaveData, team: string[]): Card[] =>
-  team.map((id, i) => withLevel(CARD_BY_ID.get(id)!, i === ALLY_SLOT ? MAX_LEVEL : save.owned[id]));
+export const toFighters = (team: string[]): Card[] => team.map((id) => CARD_BY_ID.get(id)!);
 
 export function battleTeam(save: SaveData): Card[] | null {
   const team = currentTeam(save);
-  return team && toFighters(save, team);
+  return team && toFighters(team);
 }
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -125,11 +122,14 @@ const isCount = (x: unknown): x is number => typeof x === 'number' && Number.isS
 const isTeamIds = (x: unknown, owned: Owned): x is string[] =>
   Array.isArray(x) &&
   x.length === TEAM_SIZE &&
-  x.every((id, i) => typeof id === 'string' && CARD_BY_ID.has(id) && (i === ALLY_SLOT || id in owned));
+  x.every((id, i) => typeof id === 'string' && CARD_BY_ID.has(id) && (i === ALLY_SLOT || owned.includes(id)));
 
-/** 第 1 版沒有關卡與塔進度，補上預設值 */
-const migrate = (x: Record<string, unknown>) =>
-  x.version === 1 ? { ...x, version: 2, cleared: [], towers: emptyTowers() } : x;
+/** 第 1 版沒有關卡與塔進度；第 2 版以前的 owned 為 id → 等級 */
+function migrate(x: Record<string, unknown>): Record<string, unknown> {
+  if (x.version === 1) x = { ...x, version: 2, cleared: [], towers: emptyTowers() };
+  if (x.version === 2 && isObject(x.owned)) x = { ...x, version: 3, owned: Object.keys(x.owned).sort() };
+  return x;
+}
 
 /** 驗證外部資料，格式不符時丟出錯誤 */
 export function parseSave(input: unknown): SaveData {
@@ -140,13 +140,9 @@ export function parseSave(input: unknown): SaveData {
   if (!MODES.includes(x.mode as Mode)) throw bad('模式');
   if (!isCount(x.souls) || !isCount(x.updatedAt)) throw bad('數值');
 
-  if (!isObject(x.owned)) throw bad('角色');
-  const owned: Owned = {};
-  for (const [id, level] of Object.entries(x.owned)) {
-    if (!CARD_BY_ID.has(id) || !isCount(level) || level < 1 || level > MAX_LEVEL) throw bad('角色');
-    owned[id] = level;
-  }
-  if (Object.keys(owned).length < MIN_PICK) throw bad('角色');
+  if (!Array.isArray(x.owned) || !x.owned.every((id) => typeof id === 'string' && CARD_BY_ID.has(id))) throw bad('角色');
+  const owned: Owned = [...new Set<string>(x.owned)];
+  if (owned.length < MIN_PICK) throw bad('角色');
 
   const book = x.teams;
   if (!isObject(book) || !isCount(book.current) || book.current >= TEAM_COUNT) throw bad('隊伍');
@@ -157,7 +153,7 @@ export function parseSave(input: unknown): SaveData {
     if (new Set(members).size !== members.length) throw bad('隊伍');
     return t.map((id: unknown, i) => {
       if (id === null) return null;
-      if (typeof id !== 'string' || !CARD_BY_ID.has(id) || (i !== ALLY_SLOT && !(id in owned))) throw bad('隊伍');
+      if (typeof id !== 'string' || !CARD_BY_ID.has(id) || (i !== ALLY_SLOT && !owned.includes(id))) throw bad('隊伍');
       return id;
     });
   });

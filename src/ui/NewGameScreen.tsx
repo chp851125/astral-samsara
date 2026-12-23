@@ -23,10 +23,10 @@ import { Page } from './Page';
 import { usePersisted } from './usePersisted';
 
 const ABOUT: Record<Mode, string> = {
-  all: '150 名角色全部持有且滿級，抽卡純娛樂。',
-  pick: `自由勾選持有角色（至少 ${MIN_PICK} 名）且滿級，抽卡純娛樂。`,
+  all: '150 名角色全部持有，抽卡純娛樂。',
+  pick: `自由勾選持有角色（至少 ${MIN_PICK} 名），抽卡純娛樂。`,
   draw: `自訂抽數 ${DRAW_RANGE[0]}–${DRAW_RANGE[1]}，抽到的就是持有角色。`,
-  story: `免費 ${STORY_DRAWS} 抽起步，過關獲得星魂，重複角色可升級。`,
+  story: `免費 ${STORY_DRAWS} 抽起步，過關獲得星魂，用來抽更多角色。`,
 };
 
 export function NewGameScreen({ onBack, onStart }: { onBack: () => void; onStart: (save: SaveData) => void }) {

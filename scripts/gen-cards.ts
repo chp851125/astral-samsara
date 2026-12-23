@@ -30,9 +30,9 @@ const NAMES: Record<Series, Record<Attr, string>> = {
 };
 
 const BASE: Record<Rarity, { hp: number; atk: number; rcv: number }> = {
-  3: { hp: 900, atk: 360, rcv: 90 },
-  4: { hp: 1250, atk: 520, rcv: 125 },
-  5: { hp: 1700, atk: 740, rcv: 170 },
+  3: { hp: 1300, atk: 520, rcv: 130 },
+  4: { hp: 1810, atk: 755, rcv: 180 },
+  5: { hp: 2465, atk: 1075, rcv: 245 },
 };
 /** 攻擊／均衡／體力／回復 */
 const BUILDS = [

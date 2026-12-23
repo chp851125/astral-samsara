@@ -45,7 +45,7 @@ export function TowerScreen({ save, onSave, onBack, onTeam }: Props) {
               {run && (
                 <>
                   <br />
-                  進行中：第 {run.floor} 層　生命 {run.hp} / {teamHp(toFighters(save, run.team))}
+                  進行中：第 {run.floor} 層　生命 {run.hp} / {teamHp(toFighters(run.team))}
                 </>
               )}
             </p>
@@ -105,7 +105,7 @@ function TowerBattle({ save, onSave, tower, onExit }: BattleProps) {
     <Page title={`${TOWER_LABEL[tower]}　第 ${run.floor} 層`} scene={tower} onBack={onExit}>
       <BattleView
         key={attempt}
-        team={toFighters(save, run.team)}
+        team={toFighters(run.team)}
         waves={[towerWave(tower, run.floor)]}
         carry={{ hp: run.hp, cooldowns: run.cooldowns }}
         reward={reward}

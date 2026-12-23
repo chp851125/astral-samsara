@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CARDS } from '../data/cards';
 import { decodeSave, encodeSave } from './codec';
-import { drawCards, rollRarity, withLevel } from './gacha';
+import { drawCards, rollRarity } from './gacha';
 import { createRng } from './rng';
 import {
   battleTeam,
@@ -23,29 +23,20 @@ describe('抽卡', () => {
     expect(n[5] / 1e5).toBeCloseTo(0.05, 2);
   });
 
-  it('重複升級，滿級後退還星魂', () => {
+  it('重複角色退還星魂', () => {
     const one = CARDS.filter((c) => c.id === '007');
     const all3 = createRng(3);
     const rng = () => 0.5 + all3() * 0.4; // 固定落在 3★
-    const r = drawCards(one, {}, 12, rng);
-    expect(r.owned).toEqual({ '007': 10 });
-    expect(r.results[0].kind).toBe('new');
-    expect(r.results[9]).toEqual({ id: '007', level: 10, kind: 'up' });
-    expect(r.results[10].kind).toBe('max');
-    expect(r.refund).toBe(2);
-  });
-
-  it('每級 +5%', () => {
-    const card = { ...CARDS[0], hp: 1000, atk: 200, rcv: 100 };
-    expect(withLevel(card, 1).hp).toBe(1000);
-    expect(withLevel(card, 10)).toMatchObject({ hp: 1450, atk: 290, rcv: 145 });
+    const r = drawCards(one, [], 3, rng);
+    expect(r).toMatchObject({ owned: ['007'], refund: 2 });
+    expect(r.results.map((x) => x.kind)).toEqual(['new', 'dup', 'dup']);
   });
 });
 
 describe('開局模式', () => {
-  it('全卡全部滿級，並有可出戰的隊伍', () => {
+  it('全卡全部持有，並有可出戰的隊伍', () => {
     const s = createAllSave();
-    expect(Object.values(s.owned)).toEqual(new Array(150).fill(10));
+    expect(s.owned).toHaveLength(150);
     expect(battleTeam(s)).toHaveLength(6);
   });
 
@@ -57,7 +48,7 @@ describe('開局模式', () => {
   it('抽卡開局結果即持有，抽數限制 10–300', () => {
     const { save, results } = createDrawSave('draw', 60, createRng(1));
     expect(results).toHaveLength(60);
-    expect(new Set(results.map((r) => r.id))).toEqual(new Set(Object.keys(save.owned)));
+    expect(new Set(results.map((r) => r.id))).toEqual(new Set(save.owned));
     expect([clampDraws(1), clampDraws(999), clampDraws(NaN), clampDraws(50)]).toEqual([10, 300, 10, 50]);
   });
 
@@ -69,7 +60,8 @@ describe('開局模式', () => {
     const { save } = createDrawSave('story', 10, createRng(1));
     expect(() => drawWithSouls({ ...save, souls: 4 }, 1, createRng(2))).toThrow('星魂不足');
     const r = drawWithSouls({ ...save, souls: 52 }, 10, createRng(2));
-    expect([r.save.souls, r.results.length]).toEqual([2, 10]);
+    const dup = r.results.filter((x) => x.kind === 'dup').length;
+    expect([r.save.souls, r.results.length, r.save.owned.length]).toEqual([2 + dup, 10, save.owned.length + 10 - dup]);
     const all = createAllSave();
     expect(drawWithSouls(all, 10, createRng(2)).save).toBe(all);
   });
@@ -94,9 +86,12 @@ describe('匯出匯入', () => {
     await expect(decodeSave('')).rejects.toThrow('不是有效');
   });
 
-  it('第 1 版存檔可升級', () => {
-    const { cleared: _c, towers: _t, ...old } = save;
-    expect(parseSave({ ...old, version: 1 })).toEqual(save);
+  it('第 1、2 版存檔可讀取，捨棄等級', () => {
+    const now = { ...save, owned: [...save.owned].sort() };
+    const v2 = { ...save, version: 2, owned: Object.fromEntries(save.owned.map((id, i) => [id, 1 + (i % 10)])) };
+    const { cleared: _c, towers: _t, ...old } = v2;
+    expect(parseSave(v2)).toEqual(now);
+    expect(parseSave({ ...old, version: 1 })).toEqual(now);
   });
 
   it('關卡與塔進度不合法會被拒絕', () => {
@@ -112,9 +107,9 @@ describe('匯出匯入', () => {
     expect(parseSave(JSON.parse(JSON.stringify(save)))).toEqual(save);
     expect(() => parseSave({ ...save, version: 99 })).toThrow('版本');
     expect(() => parseSave({ ...save, souls: -1 })).toThrow();
-    expect(() => parseSave({ ...save, owned: { ...save.owned, '999': 1 } })).toThrow();
-    expect(() => parseSave({ ...save, owned: { ...save.owned, '001': 11 } })).toThrow();
-    const missing = CARDS.find((c) => !(c.id in save.owned))!.id;
+    expect(() => parseSave({ ...save, owned: [...save.owned, '999'] })).toThrow();
+    expect(() => parseSave({ ...save, owned: ['001', '002'] })).toThrow();
+    const missing = CARDS.find((c) => !save.owned.includes(c.id))!.id;
     const teams = save.teams.teams.map((t, i) => (i === 0 ? [missing, ...t.slice(1)] : t));
     expect(() => parseSave({ ...save, teams: { ...save.teams, teams } })).toThrow('隊伍');
   });

@@ -7,7 +7,7 @@ import {
   type Card,
   type Team,
 } from '../core/cards';
-import { MAX_LEVEL, withLevel, type Owned } from '../core/gacha';
+import type { Owned } from '../core/gacha';
 import { autoTeam, type SaveData } from '../core/save';
 import { describeLeader } from '../core/skills';
 import { CARD_BY_ID, CARDS } from '../data/cards';
@@ -47,8 +47,7 @@ export function TeamScreen({ save, onSave, onBack }: Props) {
     );
   }
 
-  const levelOf = (i: number) => (i === ALLY_SLOT ? MAX_LEVEL : save.owned[team[i]!]);
-  const cards = team.map((id, i) => (id ? withLevel(CARD_BY_ID.get(id)!, levelOf(i)) : null));
+  const cards = team.map((id) => (id ? CARD_BY_ID.get(id)! : null));
   const sum = (key: 'hp' | 'atk' | 'rcv') => cards.reduce((n, c) => n + (c?.[key] ?? 0), 0);
   return (
     <Page title="隊伍" onBack={onBack}>
@@ -64,7 +63,7 @@ export function TeamScreen({ save, onSave, onBack }: Props) {
           <div key={i}>
             <span className="slot-label">{i === 0 ? '隊長' : i === ALLY_SLOT ? '戰友' : `隊員 ${i}`}</span>
             {c ? (
-              <CardTile card={c} level={levelOf(i)} onClick={() => setSlot(i)} />
+              <CardTile card={c} onClick={() => setSlot(i)} />
             ) : (
               <button className="card-tile empty" onClick={() => setSlot(i)} aria-label={`選擇第 ${i + 1} 格角色`}>
                 ＋
@@ -88,7 +87,7 @@ export function TeamScreen({ save, onSave, onBack }: Props) {
             </div>
           ),
       )}
-      <p className="muted">第 1 格與第 6 格的隊長技同時生效；第 6 格可從全圖鑑任選，視為滿級。</p>
+      <p className="muted">第 1 格與第 6 格的隊長技同時生效；第 6 格可從全圖鑑任選。</p>
     </Page>
   );
 }
@@ -105,7 +104,7 @@ function CardPicker({ owned, ally, team, onBack, onPick }: PickerProps) {
   const [filter, setFilter] = usePersisted(ally ? 'filter:ally' : 'filter:member', EMPTY_FILTER);
   const [open, setOpen] = useState<Card | null>(null);
   const used = ally ? [] : team.slice(0, ALLY_SLOT);
-  const list = filterCards(ally ? CARDS : CARDS.filter((c) => c.id in owned), filter);
+  const list = filterCards(ally ? CARDS : CARDS.filter((c) => owned.includes(c.id)), filter);
   return (
     <Page title={ally ? '選擇戰友' : '選擇隊員'} onBack={onBack}>
       <FilterBar value={filter} onChange={setFilter} />
@@ -114,12 +113,12 @@ function CardPicker({ owned, ally, team, onBack, onPick }: PickerProps) {
       </button>
       <div className="card-grid">
         {list.map((c) => (
-          <CardTile key={c.id} card={c} level={ally ? undefined : owned[c.id]} dim={used.includes(c.id)} onClick={() => setOpen(c)} />
+          <CardTile key={c.id} card={c} dim={used.includes(c.id)} onClick={() => setOpen(c)} />
         ))}
       </div>
       {list.length === 0 && <p className="muted">沒有符合條件的角色</p>}
       {open && (
-        <CardDialog card={withLevel(open, ally ? MAX_LEVEL : owned[open.id])} onClose={() => setOpen(null)}>
+        <CardDialog card={open} onClose={() => setOpen(null)}>
           <button className="btn" onClick={() => onPick(open.id)}>
             {used.includes(open.id) ? '交換到此格' : '選擇'}
           </button>
