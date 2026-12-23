@@ -2,16 +2,14 @@ import type { Card, Rarity } from './cards';
 import { pick, type Rng } from './rng';
 
 export const DRAW_COST = 5;
-export const MAX_LEVEL = 10;
 export const RATES: Record<Rarity, number> = { 3: 0.7, 4: 0.25, 5: 0.05 };
 
-/** 角色 id → 等級 */
-export type Owned = Record<string, number>;
+/** 持有的角色 id，不重複 */
+export type Owned = string[];
 export interface DrawResult {
   id: string;
-  /** new 新角色；up 重複升級；max 已滿級，退還 1 星魂 */
-  kind: 'new' | 'up' | 'max';
-  level: number;
+  /** new 新角色；dup 重複，退還 1 星魂 */
+  kind: 'new' | 'dup';
 }
 
 export function rollRarity(rng: Rng): Rarity {
@@ -20,23 +18,13 @@ export function rollRarity(rng: Rng): Rarity {
 }
 
 export function drawCards(pool: readonly Card[], owned: Owned, count: number, rng: Rng) {
-  const next: Owned = { ...owned };
+  const next = new Set(owned);
   const results: DrawResult[] = [];
-  let refund = 0;
   for (let i = 0; i < count; i++) {
     const rarity = rollRarity(rng);
     const { id } = pick(rng, pool.filter((c) => c.rarity === rarity));
-    const before = next[id] ?? 0;
-    const level = Math.min(MAX_LEVEL, before + 1);
-    next[id] = level;
-    if (before === MAX_LEVEL) refund++;
-    results.push({ id, level, kind: before === 0 ? 'new' : before === MAX_LEVEL ? 'max' : 'up' });
+    results.push({ id, kind: next.has(id) ? 'dup' : 'new' });
+    next.add(id);
   }
-  return { owned: next, results, refund };
-}
-
-/** 每級能力 +5% */
-export function withLevel(card: Card, level: number): Card {
-  const k = 1 + 0.05 * (level - 1);
-  return { ...card, hp: Math.round(card.hp * k), atk: Math.round(card.atk * k), rcv: Math.round(card.rcv * k) };
+  return { owned: [...next], results, refund: results.filter((r) => r.kind === 'dup').length };
 }

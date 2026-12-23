@@ -35,7 +35,7 @@ export function GachaScreen({ save, onSave, onBack }: Props) {
           機率　3★ {RATES[3] * 100}%　4★ {RATES[4] * 100}%　5★ {RATES[5] * 100}%
         </p>
         <p className="muted">
-          {fun ? '此模式的抽卡純娛樂，不影響持有角色。' : '重複角色會升級（上限 10 級，每級能力 +5%），滿級後退還 1 星魂。'}
+          {fun ? '此模式的抽卡純娛樂，不影響持有角色。' : '抽到重複角色時退還 1 星魂。'}
         </p>
       </div>
     </Page>

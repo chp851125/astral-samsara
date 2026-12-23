@@ -29,7 +29,7 @@ export function SaveScreen({ onBack, onLoad, onNew }: Props) {
           {s === 'broken' && <p className="hurt">存檔無法讀取，可匯入備份或重新開始</p>}
           {s !== null && s !== 'broken' && (
             <p className="muted">
-              {MODE_LABEL[s.mode]}　角色 {Object.keys(s.owned).length}　星魂 {s.souls}
+              {MODE_LABEL[s.mode]}　角色 {s.owned.length}　星魂 {s.souls}
               <br />
               {new Date(s.updatedAt).toLocaleString('zh-TW')}
             </p>
