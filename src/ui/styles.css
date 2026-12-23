@@ -60,7 +60,9 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .hits { position: absolute; inset: 10px 0 auto; display: grid; justify-items: center; pointer-events: none; }
 .hits b { font-size: 18px; line-height: 1.05; text-shadow: 0 0 3px #000, 0 0 3px #000; animation: rise 0.45s backwards; }
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
-.battle .combo { min-height: 36px; font-size: 24px; }
+.battle .combo { height: 36px; min-height: 0; font-size: 24px; z-index: 1; }
+.combo small { font-size: 0.65em; }
+.battle .casts { padding: 2px 12px; background: #0b1030e0; border-radius: 8px; }
 .party { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .member { position: relative; padding: 0; background: none; border: 0; border-radius: 8px; transition: transform 0.15s; }
 .member.acting { transform: translateY(-6px); }
@@ -150,7 +152,7 @@ body { background: none; }
   .page-head { min-height: 32px; }
   .btn-back { height: 32px; }
   .battle { gap: 5px; }
-  .battle .combo { min-height: 28px; font-size: 20px; }
+  .battle .combo { height: 28px; font-size: 20px; }
   .enemies { min-height: 100px; }
   .enemy { padding-top: 8px; gap: 4px; }
   .enemy-art { width: 44px; height: 44px; }

@@ -3,6 +3,7 @@ import {
   advantage,
   canUseSkill,
   createBattle as createWaves,
+  dropRule,
   moveTime,
   orbMultiplier,
   playTurn as playTurnOn,
@@ -69,6 +70,11 @@ describe('倍率', () => {
     expect(orbMultiplier([group('fire', 5)], 'fire')).toBe(1.5);
     expect(orbMultiplier([group('fire'), group('fire', 4), group('water')], 'fire')).toBe(2.25 * 1.5);
     expect(orbMultiplier([group('fire')], 'water')).toBe(0);
+  });
+
+  it('強化珠每顆 +15%，心珠可兼具屬性', () => {
+    expect(orbMultiplier([{ ...group('fire'), plus: 2 }], 'fire')).toBeCloseTo(1.3);
+    expect(orbMultiplier([group('heart')], 'fire', 1, 50)).toBe(0.5);
   });
 });
 
@@ -141,6 +147,57 @@ describe('隊長技', () => {
     const chain = fighter('fire', { leaderSkill: { type: 'comboAtk', combo: 2, mult: 2 } });
     const c = createBattle([chain, fighter('water')], [enemy('fire')]);
     expect(playTurn(c, [group('fire'), group('dark')], 0).hits[0].damage).toBe(250);
+  });
+});
+
+describe('神魔式機制', () => {
+  const lead = (leaderSkill: LeaderSkill) => [fighter('fire', { leaderSkill }), fighter('water')];
+
+  it('相連 5 顆以上攻擊全體', () => {
+    const s = createBattle([fighter('fire')], [enemy('fire'), enemy('fire')]);
+    expect(playTurn(s, [group('fire', 4)], 1).hits.map((h) => h.enemy)).toEqual([1]);
+    expect(playTurn(s, [group('fire', 5)], 1).hits.map((h) => h.enemy)).toEqual([0, 1]);
+  });
+
+  it('連珠、心珠兼具、延長轉珠與補珠類隊長技，封印時失效', () => {
+    const big = createBattle(lead({ type: 'bigGroup', count: 4, mult: 2 }), [enemy('fire')]);
+    expect(playTurn(big, [group('fire')], 0).leaderMult).toBe(1);
+    expect(playTurn(big, [group('fire', 4)], 0)).toMatchObject({ leaderMult: 2, hits: [{ damage: 250 }] });
+    const heart = createBattle(lead({ type: 'heartAs', attr: 'fire', pct: 50, mult: 2 }), [enemy('fire')]);
+    expect(playTurn(heart, [group('heart')], 0).hits).toMatchObject([{ member: 0, damage: 100 }]);
+    expect(moveTime(createBattle(lead({ type: 'moveTime', sec: 2, mult: 1 }), []))).toBe(MOVE_MS + 2000);
+
+    const drop = createBattle(lead({ type: 'dropUp', attr: 'fire', pct: 15, mult: 1 }), []);
+    expect(dropRule(drop).up).toEqual([{ type: 'fire', pct: 15 }]);
+    const sealed: BattleState = { ...drop, binds: [{ effect: { type: 'sealLeader', turns: 2 }, left: 2 }] };
+    expect(dropRule(sealed).up).toEqual([]);
+    expect(dropRule(createBattle(lead({ type: 'plusOrb', attr: 'fire', mult: 1 }), [])).plus).toEqual(['fire']);
+  });
+
+  it('不屈意志在血量足夠時保留 1 點，第二擊仍會倒下', () => {
+    const team = lead({ type: 'endure', pct: 50, mult: 1 });
+    const strong = { ...enemy('fire', 1000, 1), atk: 9999 };
+    expect(playTurn(createBattle(team, [strong]), [], 0).state).toMatchObject({ hp: 1, outcome: 'ongoing' });
+    expect(playTurn({ ...createBattle(team, [strong]), hp: 50 }, [], 0).state.outcome).toBe('lose');
+    expect(playTurn(createBattle(team, [strong, strong]), [], 0).state.outcome).toBe('lose');
+  });
+
+  it('強化珠、強化轉色、重力、自由轉珠', () => {
+    const made = cast({ type: 'enhance', cd: 0, attr: 'fire' }).board;
+    expect(made.every((o) => !!o.plus === (o.type === 'fire' || o.type === 'heart'))).toBe(true);
+    const conv = cast({ type: 'convert', cd: 0, from: 'heart', to: 'fire', plus: true }).board;
+    expect(conv.filter((o) => o.plus)).toHaveLength(board.filter((o) => o.type === 'heart').length);
+    expect(cast({ type: 'gravity', cd: 0, pct: 30 }).state.enemies[0].hp).toBe(700);
+    expect(moveTime(cast({ type: 'freeMove', cd: 0, sec: 8 }).state)).toBe(8000);
+  });
+
+  it('全隊增傷、心珠兼具與吸血', () => {
+    const rally = cast({ type: 'rally', cd: 0, mult: 1.5, turns: 1 }).state;
+    expect(playTurn(rally, [group('fire')], 0).hits[0].damage).toBe(150);
+    const heart = cast({ type: 'heartAs', cd: 0, attr: 'fire', pct: 100, turns: 1 }).state;
+    expect(playTurn(heart, [group('heart')], 0).hits[0].damage).toBe(100);
+    const drain = cast({ type: 'drain', cd: 0, pct: 10, turns: 1 }, { hp: 50 }).state;
+    expect(playTurn(drain, [group('fire')], 0)).toMatchObject({ heal: 10, state: { hp: 60 } });
   });
 });
 

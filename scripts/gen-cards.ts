@@ -50,9 +50,21 @@ function makeActive(type: ActiveSkill['type'], attr: Attr, r: Rarity): ActiveSki
   const turns = byRarity(r, 1, 2, 3);
   switch (type) {
     case 'convert':
-      return { type, cd: byRarity(r, 8, 7, 6), from: pick(rng, others), to: attr };
+      return { type, cd: byRarity(r, 8, 7, 6), from: pick(rng, others), to: attr, ...(r === 5 && { plus: true }) };
     case 'create':
-      return { type, cd: byRarity(r, 7, 7, 6), to: attr, count: byRarity(r, 4, 6, 8) };
+      return { type, cd: byRarity(r, 7, 7, 6), to: attr, count: byRarity(r, 4, 6, 8), ...(r === 5 && { plus: true }) };
+    case 'enhance':
+      return { type, cd: byRarity(r, 7, 6, 5), attr };
+    case 'freeMove':
+      return { type, cd: byRarity(r, 9, 8, 7), sec: byRarity(r, 5, 7, 10) };
+    case 'rally':
+      return { type, cd: byRarity(r, 11, 10, 10), mult: byRarity(r, 1.2, 1.35, 1.6), turns };
+    case 'heartAs':
+      return { type, cd: byRarity(r, 9, 8, 8), attr, pct: byRarity(r, 50, 75, 100), turns };
+    case 'gravity':
+      return { type, cd: byRarity(r, 12, 11, 10), pct: byRarity(r, 15, 20, 30) };
+    case 'drain':
+      return { type, cd: byRarity(r, 9, 9, 8), pct: byRarity(r, 5, 8, 12), turns };
     case 'reshuffle':
       return { type, cd: byRarity(r, 7, 5, 4) };
     case 'boost':
@@ -100,6 +112,18 @@ function makeLeader(type: LeaderSkill['type'], attr: Attr, series: Series, r: Ra
       return { type, kinds: byRarity(r, 3, 4, 4), mult: byRarity(r, 1.5, 2.2, 2.8) };
     case 'guard':
       return { type, pct: byRarity(r, 15, 20, 30), rcv: byRarity(r, 1.2, 1.4, 1.7) };
+    case 'bigGroup':
+      return { type, count: byRarity(r, 4, 5, 5), mult: byRarity(r, 1.5, 2.2, 2.8) };
+    case 'heartAs':
+      return { type, attr, pct: byRarity(r, 25, 50, 50), mult: byRarity(r, 1.4, 1.8, 2.3) };
+    case 'plusOrb':
+      return { type, attr, mult: byRarity(r, 1.4, 1.8, 2.3) };
+    case 'dropUp':
+      return { type, attr, pct: byRarity(r, 8, 12, 15), mult: byRarity(r, 1.4, 1.8, 2.3) };
+    case 'moveTime':
+      return { type, sec: byRarity(r, 1, 1.5, 2), mult: byRarity(r, 1.3, 1.6, 2) };
+    case 'endure':
+      return { type, pct: byRarity(r, 70, 60, 50), mult: byRarity(r, 1.3, 1.6, 2) };
   }
 }
 
@@ -121,7 +145,7 @@ SERIES.forEach((series, s) =>
         atk: stat('atk'),
         rcv: stat('rcv'),
         leaderSkill: makeLeader(LEADER_TYPES[(i * 3 + s + a * 2) % LEADER_TYPES.length], attr, series, rarity),
-        activeSkill: makeActive(ACTIVE_TYPES[(i * 7 + s * 4 + a) % ACTIVE_TYPES.length], attr, rarity),
+        activeSkill: makeActive(ACTIVE_TYPES[(i * 8 + s * 4 + a) % ACTIVE_TYPES.length], attr, rarity),
       });
     }),
   ),

@@ -52,6 +52,26 @@ export function orbSprite(type: OrbType, size: number): HTMLCanvasElement {
   return cv;
 }
 
+/** 強化珠：金圈與右下角的加號 */
+export function drawPlus(g: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  g.save();
+  g.translate(x, y);
+  g.scale(size / 24, size / 24);
+  g.strokeStyle = '#ffe58a';
+  g.lineWidth = 1.6;
+  g.beginPath();
+  g.arc(12, 12, 10.6, 0, Math.PI * 2);
+  g.stroke();
+  g.fillStyle = '#ffe58a';
+  g.beginPath();
+  g.arc(18.6, 18.6, 4.6, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#5a3a00';
+  g.lineWidth = 1.8;
+  g.stroke(new Path2D('M18.6 15.8v5.6M15.8 18.6h5.6'));
+  g.restore();
+}
+
 /** 珠上的狀態標記：鎖頭、毒泡、裂紋 */
 export function drawMark(g: CanvasRenderingContext2D, mark: OrbMark, x: number, y: number, cell: number) {
   g.save();

@@ -6,14 +6,20 @@ export const SERIES_LABEL: Record<Series, string> = { astral: '星空神話', go
 export const ORB_LABEL: Record<OrbType, string> = { fire: '火', water: '水', wind: '風', light: '光', dark: '暗', heart: '心' };
 
 interface ActiveParams {
-  convert: { from: OrbType; to: OrbType };
-  create: { to: OrbType; count: number };
+  convert: { from: OrbType; to: OrbType; plus?: boolean };
+  create: { to: OrbType; count: number; plus?: boolean };
+  enhance: { attr: Attr };
   reshuffle: object;
+  freeMove: { sec: number };
   boost: { attr: Attr; mult: number; turns: number };
+  rally: { mult: number; turns: number };
+  heartAs: { attr: Attr; pct: number; turns: number };
   comboUp: { add: number; turns: number };
   burst: { attr: Attr; mult: number };
+  gravity: { pct: number };
   poison: { mult: number; turns: number };
   heal: { pct: number };
+  drain: { pct: number; turns: number };
   delay: { turns: number };
   reduce: { pct: number; turns: number };
   breakDef: { pct: number; turns: number };
@@ -28,12 +34,18 @@ export type ActiveSkill = { [K in ActiveType]: { type: K; cd: number } & ActiveP
 export const ACTIVE_LABEL: Record<ActiveType, string> = {
   convert: '轉換珠色',
   create: '凝珠',
+  enhance: '強化珠',
   reshuffle: '盤面重組',
+  freeMove: '自由轉珠',
   boost: '屬性增傷',
+  rally: '全隊增傷',
+  heartAs: '心珠兼具',
   comboUp: '連擊增幅',
   burst: '直接傷害',
+  gravity: '重力',
   poison: '持續傷害',
   heal: '回復生命',
+  drain: '吸血',
   delay: '延遲攻擊',
   reduce: '減傷',
   breakDef: '破防',
@@ -53,6 +65,12 @@ interface LeaderParams {
   hpLow: { pct: number; mult: number };
   rainbow: { kinds: number; mult: number };
   guard: { pct: number; rcv: number };
+  bigGroup: { count: number; mult: number };
+  heartAs: { attr: Attr; pct: number; mult: number };
+  plusOrb: { attr: Attr; mult: number };
+  dropUp: { attr: Attr; pct: number; mult: number };
+  moveTime: { sec: number; mult: number };
+  endure: { pct: number; mult: number };
 }
 export type LeaderType = keyof LeaderParams;
 export type LeaderSkill = { [K in LeaderType]: { type: K } & LeaderParams[K] }[LeaderType];
@@ -66,27 +84,47 @@ export const LEADER_LABEL: Record<LeaderType, string> = {
   hpLow: '背水之力',
   rainbow: '多色共鳴',
   guard: '守護',
+  bigGroup: '連珠之力',
+  heartAs: '心珠兼具',
+  plusOrb: '強化掉落',
+  dropUp: '掉落提升',
+  moveTime: '靈動之手',
+  endure: '不屈意志',
 };
 export const LEADER_TYPES = Object.keys(LEADER_LABEL) as LeaderType[];
+
+const plusText = (s: { plus?: boolean }) => (s.plus ? '強化' : '');
 
 export function describeActive(s: ActiveSkill): string {
   switch (s.type) {
     case 'convert':
-      return `將所有${ORB_LABEL[s.from]}珠轉為${ORB_LABEL[s.to]}珠`;
+      return `將所有${ORB_LABEL[s.from]}珠轉為${plusText(s)}${ORB_LABEL[s.to]}珠`;
     case 'create':
-      return `隨機將 ${s.count} 顆其他珠轉為${ORB_LABEL[s.to]}珠`;
+      return `隨機將 ${s.count} 顆其他珠轉為${plusText(s)}${ORB_LABEL[s.to]}珠`;
+    case 'enhance':
+      return `將所有${ORB_LABEL[s.attr]}珠與心珠變為強化珠`;
     case 'reshuffle':
       return '重新排列整個盤面';
+    case 'freeMove':
+      return `${s.sec} 秒內可自由轉珠一次，放開後不會消除，也不消耗回合`;
     case 'boost':
       return `${s.turns} 回合內，${ORB_LABEL[s.attr]}屬性攻擊力 ${s.mult} 倍`;
+    case 'rally':
+      return `${s.turns} 回合內，全隊攻擊力 ${s.mult} 倍`;
+    case 'heartAs':
+      return `${s.turns} 回合內，心珠兼具 ${s.pct}% ${ORB_LABEL[s.attr]}珠效果`;
     case 'comboUp':
       return `${s.turns} 回合內，combo 數額外 +${s.add}`;
     case 'burst':
       return `對全體敵人造成自身攻擊力 ${s.mult} 倍的${ORB_LABEL[s.attr]}屬性傷害`;
+    case 'gravity':
+      return `全體敵人現有生命減少 ${s.pct}%，無視防禦與護盾`;
     case 'poison':
       return `全體敵人 ${s.turns} 回合內每回合受到自身攻擊力 ${s.mult} 倍的傷害，無視防禦`;
     case 'heal':
       return `回復隊伍 ${s.pct}% 生命`;
+    case 'drain':
+      return `${s.turns} 回合內，將攻擊傷害的 ${s.pct}% 轉為生命`;
     case 'delay':
       return `全體敵人延遲 ${s.turns} 回合攻擊`;
     case 'reduce':
@@ -122,6 +160,18 @@ export function describeLeader(s: LeaderSkill): string {
       return `同時消除 ${s.kinds} 種屬性珠時，全隊攻擊力 ${s.mult} 倍`;
     case 'guard':
       return `所受傷害減少 ${s.pct}%，全隊回復力 ${s.rcv} 倍`;
+    case 'bigGroup':
+      return `相連消除 ${s.count} 顆以上同色珠時，全隊攻擊力 ${s.mult} 倍`;
+    case 'heartAs':
+      return `心珠兼具 ${s.pct}% ${ORB_LABEL[s.attr]}珠效果，${ORB_LABEL[s.attr]}屬性攻擊力 ${s.mult} 倍`;
+    case 'plusOrb':
+      return `掉落的${ORB_LABEL[s.attr]}珠必為強化珠，${ORB_LABEL[s.attr]}屬性攻擊力 ${s.mult} 倍`;
+    case 'dropUp':
+      return `${ORB_LABEL[s.attr]}珠掉落率提升 ${s.pct}%，${ORB_LABEL[s.attr]}屬性攻擊力 ${s.mult} 倍`;
+    case 'moveTime':
+      return `轉珠時間增加 ${s.sec} 秒，全隊攻擊力 ${s.mult} 倍`;
+    case 'endure':
+      return `生命 ${s.pct}% 以上時，受到致命攻擊會保留 1 點生命；全隊攻擊力 ${s.mult} 倍`;
   }
 }
 
@@ -131,6 +181,8 @@ export interface LeaderContext {
   hpRatio: number;
   /** 本回合消除的屬性種類（不含心珠） */
   kinds: number;
+  /** 單組相連消除的最多顆數 */
+  biggest: number;
 }
 interface Member {
   attr: Attr;
@@ -140,7 +192,15 @@ interface Member {
 export function leaderAtk(s: LeaderSkill, who: Member, ctx: LeaderContext): number {
   switch (s.type) {
     case 'attrAtk':
+    case 'heartAs':
+    case 'plusOrb':
+    case 'dropUp':
       return who.attr === s.attr ? s.mult : 1;
+    case 'moveTime':
+    case 'endure':
+      return s.mult;
+    case 'bigGroup':
+      return ctx.biggest >= s.count ? s.mult : 1;
     case 'attrVital':
       return who.attr === s.attr ? s.atk : 1;
     case 'seriesAtk':
